@@ -1,0 +1,28 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    background-color: #090d16;
+    color: #f1f5f9;
+    font-family: 'Inter', system-ui, sans-serif;
+  }
+
+  h1, h2, h3, .font-heading {
+    font-family: 'Rajdhani', sans-serif;
+  }
+
+  .font-pixel {
+    font-family: 'Press Start 2P', monospace;
+  }
+}
+
+/* Custom glowing borders & gradients */
+.glow-border {
+  box-shadow: 0 0 15px rgba(139, 92, 246, 0.3);
+}
+
+.gold-glow {
+  box-shadow: 0 0 15px rgba(245, 158, 11, 0.4);
+}
