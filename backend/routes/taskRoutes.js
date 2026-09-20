@@ -1,4 +1,5 @@
 const express = require('express');
+const mongoose = require('mongoose');
 const router = express.Router();
 const Task = require('../models/Task');
 const User = require('../models/User');
@@ -151,6 +152,56 @@ router.patch('/:id/complete', async (req, res) => {
     return res.status(500).json({
       success: false,
       message: 'Server error completing task',
+      error: error.message,
+    });
+  }
+});
+
+/**
+ * @route   DELETE /api/tasks/:id
+ * @desc    Permanently delete a task by ID (XP & user level remain untouched)
+ * @access  Public
+ */
+router.delete('/:id', async (req, res) => {
+  try {
+    // 1. Receive the task ID from the URL
+    const { id } = req.params;
+
+    // 2. Validate that the ID is a valid MongoDB ObjectId
+    if (!id || !mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid task ID format. Must be a 24-character hexadecimal string.',
+      });
+    }
+
+    // 3. Find the task
+    const task = await Task.findById(id);
+
+    // 4. Return a proper 404 response if the task does not exist
+    if (!task) {
+      return res.status(404).json({
+        success: false,
+        message: 'Task not found',
+      });
+    }
+
+    // 5. Delete the task permanently from MongoDB (XP and user level remain safe & untouched)
+    await Task.findByIdAndDelete(id);
+
+    // 6. Return a clear success response containing the deleted task ID/details
+    return res.status(200).json({
+      success: true,
+      message: 'Task deleted successfully',
+      taskId: task._id,
+      data: task,
+    });
+  } catch (error) {
+    // 7. Handle database/server errors properly
+    console.error('Error deleting task:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Server error deleting task',
       error: error.message,
     });
   }

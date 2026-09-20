@@ -1,111 +1,154 @@
 import React, { useState } from 'react';
-import { Check, Sparkles, BookOpen, FlaskConical, Users, Code, Award, Clock } from 'lucide-react';
+import { Check, Sparkles, BookOpen, FlaskConical, Users, Code, Award, Clock, Trash2, Calendar, AlertTriangle } from 'lucide-react';
+import TiltCard from './TiltCard';
+import { playTaskCompleteSound } from '../utils/soundEffects';
+import { triggerConfetti } from '../utils/confetti';
 
-const CATEGORY_ICONS = {
-  Assignment: BookOpen,
-  Lab: FlaskConical,
-  Club: Users,
-  Project: Code,
-  Study: Award,
-  Other: Clock,
+const CATEGORY_META = {
+  Assignment: { icon: BookOpen, color: 'text-indigo-700 dark:text-indigo-300', bg: 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200/80 dark:border-indigo-800/60' },
+  Lab: { icon: FlaskConical, color: 'text-teal-700 dark:text-teal-300', bg: 'bg-teal-50 dark:bg-teal-950/60 border-teal-200/80 dark:border-teal-800/60' },
+  Club: { icon: Users, color: 'text-emerald-700 dark:text-emerald-300', bg: 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200/80 dark:border-emerald-800/60' },
+  Project: { icon: Code, color: 'text-purple-700 dark:text-purple-300', bg: 'bg-purple-50 dark:bg-purple-950/60 border-purple-200/80 dark:border-purple-800/60' },
+  Study: { icon: Award, color: 'text-amber-700 dark:text-amber-300', bg: 'bg-amber-50 dark:bg-amber-950/60 border-amber-200/80 dark:border-amber-800/60' },
+  Other: { icon: Clock, color: 'text-slate-700 dark:text-slate-300', bg: 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/80 dark:border-slate-700/60' },
 };
 
 const DIFFICULTY_STYLES = {
   Easy: {
-    badge: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30',
+    badge: 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60',
     xp: '+10 XP',
-    color: 'text-emerald-400',
   },
   Medium: {
-    badge: 'bg-amber-500/10 text-amber-400 border-amber-500/30',
+    badge: 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60',
     xp: '+25 XP',
-    color: 'text-amber-400',
   },
   Hard: {
-    badge: 'bg-rose-500/10 text-rose-400 border-rose-500/30',
+    badge: 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60',
     xp: '+50 XP',
-    color: 'text-rose-400',
   },
 };
 
-export default function TaskCard({ task, onComplete }) {
+export default function TaskCard({ task, onComplete, onDelete }) {
   const [isPending, setIsPending] = useState(false);
   const [justCompleted, setJustCompleted] = useState(false);
+  const [showXpFloat, setShowXpFloat] = useState(false);
 
   const diffStyle = DIFFICULTY_STYLES[task.difficulty] || DIFFICULTY_STYLES.Easy;
-  const CategoryIcon = CATEGORY_ICONS[task.category] || Clock;
+  const catMeta = CATEGORY_META[task.category] || CATEGORY_META.Other;
+  const CategoryIcon = catMeta.icon;
 
-  const handleCheckboxClick = async () => {
+  const handleCheckboxClick = async (e) => {
+    e.stopPropagation();
     if (task.completed || isPending) return;
     setIsPending(true);
     setJustCompleted(true);
+    setShowXpFloat(true);
+
+    playTaskCompleteSound();
+    triggerConfetti(0.5, 0.6, 45);
 
     try {
       await onComplete(task._id);
     } catch (err) {
       setJustCompleted(false);
+      setShowXpFloat(false);
     } finally {
       setIsPending(false);
+      setTimeout(() => setShowXpFloat(false), 1500);
+    }
+  };
+
+  const handleDeleteClick = (e) => {
+    e.stopPropagation();
+    if (onDelete) {
+      onDelete(task);
     }
   };
 
   const isDone = task.completed || justCompleted;
 
   return (
-    <div
-      className={`relative group rounded-xl p-4 transition-all duration-300 border ${
+    <TiltCard
+      maxTilt={1.8}
+      className={`group rounded-2xl p-4 md:p-5 border transition-all duration-200 ${
         isDone
-          ? 'bg-slate-900/40 border-slate-800/80 opacity-60'
-          : 'bg-slate-900/90 hover:bg-slate-850 border-slate-800 hover:border-purple-500/40 shadow-lg hover:shadow-purple-500/10 hover:-translate-y-0.5'
-      } ${justCompleted ? 'scale-[0.98] ring-2 ring-emerald-500/40' : ''}`}
+          ? 'bg-cq-secondary/30 border-cq-border/60 opacity-60'
+          : 'bg-cq-surface border-cq-border hover:border-cq-borderHover shadow-xs'
+      } ${justCompleted ? 'ring-2 ring-emerald-400 animate-complete-pop' : ''}`}
     >
+      {/* Floating XP Gain Badge on Complete */}
+      {showXpFloat && (
+        <div className="absolute right-6 -top-3 z-30 pointer-events-none animate-float-up flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-600 text-white font-bold text-xs shadow-md">
+          <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+          {diffStyle.xp} Earned!
+        </div>
+      )}
+
       <div className="flex items-start gap-3.5">
-        {/* Animated Checkbox */}
+        {/* Checkbox Button with press micro-animation */}
         <button
           type="button"
           onClick={handleCheckboxClick}
           disabled={task.completed || isPending}
+          title={isDone ? 'Quest Completed' : 'Complete Quest'}
           aria-label={task.completed ? 'Task completed' : 'Mark task as complete'}
-          className={`mt-0.5 relative flex items-center justify-center w-6 h-6 rounded-lg border-2 transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-purple-500/50 ${
+          className={`mt-0.5 relative flex items-center justify-center w-6 h-6 rounded-lg border-2 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 active:scale-90 ${
             isDone
-              ? 'bg-emerald-500 border-emerald-500 text-slate-950 scale-105'
-              : 'border-slate-600 hover:border-purple-400 bg-slate-800/80 hover:bg-purple-950/40 cursor-pointer'
+              ? 'bg-emerald-500 border-emerald-500 text-white shadow-xs'
+              : 'border-cq-border hover:border-indigo-500 bg-cq-secondary hover:bg-cq-accentSoft cursor-pointer'
           } ${isPending ? 'animate-pulse' : ''}`}
         >
           {isDone && (
-            <Check className="w-4 h-4 stroke-[3] animate-[completePop_0.4s_ease-out]" />
+            <Check className="w-4 h-4 stroke-[3] animate-[completePop_0.25s_ease-out]" />
           )}
         </button>
 
         {/* Task Content */}
         <div className="flex-1 min-w-0">
+          {/* Metadata Badges */}
           <div className="flex items-center gap-2 flex-wrap mb-1.5">
-            {/* Category Pill */}
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-semibold rounded-md bg-slate-800 text-slate-300 border border-slate-700">
-              <CategoryIcon className="w-3 h-3 text-purple-400" />
+            {/* Category Badge */}
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 text-xs font-semibold rounded-lg border transition-transform duration-200 group-hover:scale-102 ${catMeta.bg} ${catMeta.color}`}
+            >
+              <CategoryIcon className="w-3 h-3" />
               {task.category}
             </span>
 
-            {/* Difficulty Pill */}
+            {/* Difficulty Badge */}
             <span
-              className={`inline-flex items-center px-2 py-0.5 text-xs font-bold rounded-md border ${diffStyle.badge}`}
+              className={`inline-flex items-center px-2 py-0.5 text-xs font-bold rounded-lg border transition-transform duration-200 group-hover:scale-102 ${diffStyle.badge}`}
             >
               {task.difficulty}
             </span>
 
-            {/* XP Badge */}
-            <span className="inline-flex items-center gap-0.5 px-2 py-0.5 text-xs font-bold rounded-md bg-purple-500/15 text-purple-300 border border-purple-500/30">
-              <Sparkles className="w-3 h-3 text-purple-400" />
+            {/* XP Reward Badge - Glows on hover */}
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-bold rounded-lg bg-cq-accentSoft text-cq-accentText border border-cq-border transition-all duration-200 group-hover:border-amber-400 group-hover:bg-amber-50 dark:group-hover:bg-amber-950/40 group-hover:text-amber-700 dark:group-hover:text-amber-300">
+              <Sparkles className="w-3 h-3 text-amber-500 transition-transform duration-300 group-hover:rotate-12 group-hover:scale-110" />
               {diffStyle.xp}
             </span>
+
+            {/* Urgency Badge */}
+            {task.urgency && !isDone && (
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold rounded-lg border ${
+                  task.urgency === 'Urgent'
+                    ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60 animate-pulse'
+                    : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
+                }`}
+              >
+                <AlertTriangle className="w-2.5 h-2.5" />
+                {task.urgency}
+              </span>
+            )}
           </div>
 
           {/* Title */}
           <h4
-            className={`text-sm md:text-base font-semibold leading-snug transition-all ${
+            className={`text-sm md:text-base font-semibold leading-snug transition-colors ${
               isDone
-                ? 'line-through text-slate-500 decoration-slate-600'
-                : 'text-slate-100 group-hover:text-purple-200'
+                ? 'line-through text-cq-muted font-normal'
+                : 'text-cq-text group-hover:text-indigo-600 dark:group-hover:text-indigo-400'
             }`}
           >
             {task.title}
@@ -113,20 +156,26 @@ export default function TaskCard({ task, onComplete }) {
 
           {/* Completion Timestamp */}
           {task.completedAt && (
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-[11px] text-cq-subtle mt-1 flex items-center gap-1 font-medium">
+              <Calendar className="w-3 h-3" />
               Completed on {new Date(task.completedAt).toLocaleDateString()}
             </p>
           )}
         </div>
 
-        {/* XP Gain Floating Notification on click */}
-        {justCompleted && (
-          <div className="absolute right-4 top-2 text-emerald-400 font-bold text-xs tracking-wider animate-bounce flex items-center gap-1 bg-emerald-950/80 px-2 py-1 rounded border border-emerald-500/40">
-            <Sparkles className="w-3 h-3" />
-            {diffStyle.xp}
-          </div>
+        {/* Delete Action Button with subtle lift & theme hover */}
+        {onDelete && (
+          <button
+            type="button"
+            onClick={handleDeleteClick}
+            title="Delete Quest"
+            aria-label={`Delete quest: ${task.title}`}
+            className="interactive-btn text-cq-muted/70 hover:text-rose-600 dark:hover:text-rose-400 p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 opacity-75 group-hover:opacity-100 hover:-translate-y-0.5 transition-all cursor-pointer active:scale-90"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
         )}
       </div>
-    </div>
+    </TiltCard>
   );
 }
