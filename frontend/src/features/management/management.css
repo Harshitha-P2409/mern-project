@@ -1,0 +1,97 @@
+/* Scoped Phase 11B Management & Coursework Styles */
+
+.cq-mgmt-scope,
+.cq-mgmt-modal-panel {
+  --cq-surface: var(--surface, #ffffff);
+  --cq-secondary: var(--surface-secondary, #f4f5f9);
+  --cq-border: var(--border, #e2e8f0);
+  --cq-text: var(--text-primary, #0f172a);
+  --cq-muted: var(--text-muted, #64748b);
+  --cq-subtle: var(--text-muted, #64748b);
+  --cq-hover: rgba(99, 102, 241, 0.08);
+  --cq-accentSoft: var(--accent-soft, #eef2ff);
+  --cq-accentText: var(--accent-text, #4338ca);
+}
+
+.dark .cq-mgmt-scope,
+.dark .cq-mgmt-modal-panel {
+  --cq-surface: var(--surface, #13182b);
+  --cq-secondary: var(--surface-secondary, #1c233b);
+  --cq-border: var(--border, #2d3654);
+  --cq-text: var(--text-primary, #f8fafc);
+  --cq-muted: var(--text-muted, #94a3b8);
+  --cq-subtle: var(--text-muted, #94a3b8);
+  --cq-hover: rgba(139, 92, 246, 0.14);
+  --cq-accentSoft: var(--accent-soft, rgba(139, 92, 246, 0.2));
+  --cq-accentText: var(--accent-text, #ddd6fe);
+}
+
+.cq-mgmt-card {
+  background-color: var(--cq-surface);
+  border: 1px solid var(--cq-border);
+  color: var(--cq-text);
+  box-shadow: var(--card-shadow, 0 8px 24px -12px rgba(15, 23, 42, 0.14));
+}
+
+.cq-mgmt-card-interactive {
+  background-color: var(--cq-surface);
+  border: 1px solid var(--cq-border);
+  color: var(--cq-text);
+  box-shadow: var(--card-shadow, 0 8px 24px -12px rgba(15, 23, 42, 0.14));
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+  cursor: pointer;
+}
+
+.cq-mgmt-card-interactive:hover {
+  transform: translateY(-2px);
+  border-color: rgba(99, 102, 241, 0.45);
+  box-shadow: 0 12px 28px -12px rgba(79, 70, 229, 0.26);
+}
+
+.cq-mgmt-card-interactive:focus-visible {
+  outline: 2px solid #6366f1;
+  outline-offset: 2px;
+}
+
+.cq-mgmt-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background-color: rgba(2, 6, 23, 0.68);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.cq-mgmt-modal-panel {
+  position: relative;
+  z-index: 81;
+  width: 100%;
+  max-height: 90vh;
+  overflow-y: auto;
+  background-color: #ffffff;
+  color: #0f172a;
+  border: 1px solid #e2e8f0;
+  border-radius: 1.5rem;
+  box-shadow: 0 25px 50px -12px rgba(2, 6, 23, 0.45);
+}
+
+.dark .cq-mgmt-modal-panel {
+  background-color: #13182b;
+  color: #f8fafc;
+  border-color: #2d3654;
+}
+
+.cq-mgmt-input {
+  background-color: var(--cq-secondary);
+  color: var(--cq-text);
+  border: 1px solid var(--cq-border);
+  border-radius: 0.75rem;
+}
+
+.cq-mgmt-input:focus {
+  outline: 2px solid #6366f1;
+  outline-offset: 1px;
+}

@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { X, Plus, Sparkles, BookOpen, FlaskConical, Users, Code, Award, Clock, Zap, AlertCircle } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { X, Plus, Sparkles, BookOpen, FlaskConical, Users, Code, Award, Clock, Zap, AlertCircle, Save } from 'lucide-react';
 import { playClickSound } from '../utils/soundEffects';
+import { useDialogAccessibility } from '../utils/useDialogAccessibility';
 
 const CATEGORIES = [
   { id: 'Assignment', label: 'Assignment', icon: BookOpen },
@@ -24,13 +25,67 @@ const QUICK_TEMPLATES = [
   { title: 'Attend Robotics Club Hackathon Briefing', category: 'Club', difficulty: 'Easy', urgency: 'Normal' },
 ];
 
-export default function CreateTaskModal({ isOpen, onClose, onCreateTask }) {
+const CATEGORY_SKILL_DEFAULTS = {
+  Assignment: 'knowledge',
+  Study: 'knowledge',
+  Lab: 'programming',
+  Project: 'creativity',
+  Club: 'collaboration',
+  Other: 'research',
+};
+
+const SKILL_OPTIONS = [
+  { id: 'programming', label: 'Programming' },
+  { id: 'knowledge', label: 'Knowledge' },
+  { id: 'creativity', label: 'Creativity' },
+  { id: 'leadership', label: 'Leadership' },
+  { id: 'collaboration', label: 'Collaboration' },
+  { id: 'research', label: 'Research' },
+];
+
+export default function CreateTaskModal({ isOpen, onClose, onCreateTask, onUpdateTask, editingTask }) {
   const [title, setTitle] = useState('');
+  const [subject, setSubject] = useState('');
+  const [description, setDescription] = useState('');
+  const [dueDate, setDueDate] = useState('');
+  const [subtaskInput, setSubtaskInput] = useState('');
+  const [subtasks, setSubtasks] = useState([]);
   const [category, setCategory] = useState('Assignment');
+  const [skillCategory, setSkillCategory] = useState('knowledge');
   const [difficulty, setDifficulty] = useState('Medium');
   const [urgency, setUrgency] = useState('Normal');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  useDialogAccessibility(isOpen, onClose);
+
+  useEffect(() => {
+    if (isOpen) {
+      if (editingTask) {
+        setTitle(editingTask.title || '');
+        setSubject(editingTask.subject || '');
+        setDescription(editingTask.description || '');
+        setDueDate(editingTask.dueDate ? new Date(editingTask.dueDate).toISOString().slice(0, 10) : '');
+        setSubtasks(Array.isArray(editingTask.subtasks) ? editingTask.subtasks : []);
+        const cat = editingTask.category || 'Assignment';
+        setCategory(cat);
+        setSkillCategory(editingTask.skillCategory || CATEGORY_SKILL_DEFAULTS[cat] || 'knowledge');
+        setDifficulty(editingTask.difficulty || 'Medium');
+        setUrgency(editingTask.priority || editingTask.urgency || 'Normal');
+      } else {
+        setTitle('');
+        setSubject('');
+        setDescription('');
+        setDueDate('');
+        setSubtasks([]);
+        setCategory('Assignment');
+        setSkillCategory('knowledge');
+        setDifficulty('Medium');
+        setUrgency('Normal');
+      }
+      setSubtaskInput('');
+      setError('');
+    }
+  }, [isOpen, editingTask]);
 
   if (!isOpen) return null;
 
@@ -52,19 +107,26 @@ export default function CreateTaskModal({ isOpen, onClose, onCreateTask }) {
     setSubmitting(true);
 
     try {
-      await onCreateTask({
+      const payload = {
         title: title.trim(),
+        subject: subject.trim(),
+        description: description.trim(),
+        dueDate: dueDate || null,
+        subtasks: subtasks.map((s) => ({ title: s.title, completed: Boolean(s.completed) })),
         category,
+        skillCategory,
         difficulty,
+        priority: urgency,
         urgency,
-      });
-      setTitle('');
-      setCategory('Assignment');
-      setDifficulty('Medium');
-      setUrgency('Normal');
+      };
+      if (editingTask?._id && onUpdateTask) {
+        await onUpdateTask(editingTask._id, payload);
+      } else {
+        await onCreateTask(payload);
+      }
       onClose();
     } catch (err) {
-      setError(err.message || 'Failed to create task');
+      setError(err.message || 'Failed to save quest');
     } finally {
       setSubmitting(false);
     }
@@ -72,7 +134,7 @@ export default function CreateTaskModal({ isOpen, onClose, onCreateTask }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fadeIn">
-      <div className="relative w-full max-w-lg bg-cq-surface border border-cq-border text-cq-text rounded-3xl p-6 md:p-7 shadow-xl max-h-[90vh] overflow-y-auto">
+      <div role="dialog" aria-modal="true" aria-label={editingTask?._id ? 'Edit Quest' : 'Create New Quest'} className="relative w-full max-w-lg bg-cq-surface border border-cq-border text-cq-text rounded-3xl p-6 md:p-7 shadow-xl max-h-[90vh] overflow-y-auto">
         {/* Header */}
         <div className="flex items-center justify-between pb-4 border-b border-cq-border">
           <div className="flex items-center gap-3">
@@ -80,8 +142,14 @@ export default function CreateTaskModal({ isOpen, onClose, onCreateTask }) {
               <Sparkles className="w-5 h-5 text-amber-500" />
             </div>
             <div>
-              <h3 className="text-lg font-bold text-cq-text">Create New Quest</h3>
-              <p className="text-xs text-cq-muted">Post a campus assignment to earn XP & track progress</p>
+              <h3 className="text-lg font-bold text-cq-text">
+                {editingTask?._id ? 'Edit Quest' : 'Create New Quest'}
+              </h3>
+              <p className="text-xs text-cq-muted">
+                {editingTask?._id
+                  ? 'Update quest details, difficulty, or priority'
+                  : 'Post a campus assignment to earn XP & track progress'}
+              </p>
             </div>
           </div>
           <button
@@ -135,6 +203,97 @@ export default function CreateTaskModal({ isOpen, onClose, onCreateTask }) {
             />
           </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-cq-muted mb-1.5">
+                Subject (Optional)
+              </label>
+              <input
+                type="text"
+                value={subject}
+                onChange={(e) => setSubject(e.target.value)}
+                placeholder="e.g. CS301"
+                className="w-full px-3.5 py-2 bg-cq-secondary border border-cq-border rounded-xl text-cq-text placeholder-cq-subtle focus:outline-none focus:border-indigo-500 text-xs transition"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-cq-muted mb-1.5">
+                Due Date (Optional)
+              </label>
+              <input
+                type="date"
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
+                className="w-full px-3.5 py-2 bg-cq-secondary border border-cq-border rounded-xl text-cq-text focus:outline-none focus:border-indigo-500 text-xs transition"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-cq-muted mb-1.5">
+                Notes (Optional)
+              </label>
+              <input
+                type="text"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Short details..."
+                className="w-full px-3.5 py-2 bg-cq-secondary border border-cq-border rounded-xl text-cq-text placeholder-cq-subtle focus:outline-none focus:border-indigo-500 text-xs transition"
+              />
+            </div>
+          </div>
+
+          {/* Subtasks Builder */}
+          <div>
+            <label className="block text-xs font-bold uppercase tracking-wider text-cq-muted mb-1.5">
+              Subtasks (Optional)
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={subtaskInput}
+                onChange={(e) => setSubtaskInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && subtaskInput.trim()) {
+                    e.preventDefault();
+                    setSubtasks((prev) => [...prev, { title: subtaskInput.trim(), completed: false }]);
+                    setSubtaskInput('');
+                  }
+                }}
+                placeholder="Add a step and press Enter..."
+                className="flex-1 px-3.5 py-2 bg-cq-secondary border border-cq-border rounded-xl text-xs text-cq-text placeholder-cq-subtle focus:outline-none focus:border-indigo-500"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  if (!subtaskInput.trim()) return;
+                  setSubtasks((prev) => [...prev, { title: subtaskInput.trim(), completed: false }]);
+                  setSubtaskInput('');
+                }}
+                className="px-3 py-2 rounded-xl bg-cq-secondary hover:bg-cq-hover border border-cq-border text-xs font-bold text-cq-text cursor-pointer"
+              >
+                Add
+              </button>
+            </div>
+            {subtasks.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {subtasks.map((s, idx) => (
+                  <span
+                    key={idx}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-cq-secondary border border-cq-border text-[11px] text-cq-text"
+                  >
+                    <span>{s.title}</span>
+                    <button
+                      type="button"
+                      onClick={() => setSubtasks((prev) => prev.filter((_, i) => i !== idx))}
+                      className="text-cq-muted hover:text-rose-500 cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
           {/* Category Selection */}
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-cq-muted mb-1.5">
@@ -151,6 +310,7 @@ export default function CreateTaskModal({ isOpen, onClose, onCreateTask }) {
                     onClick={() => {
                       playClickSound();
                       setCategory(cat.id);
+                      setSkillCategory(CATEGORY_SKILL_DEFAULTS[cat.id] || 'knowledge');
                     }}
                     className={`interactive-btn flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
                       isSelected
@@ -164,6 +324,24 @@ export default function CreateTaskModal({ isOpen, onClose, onCreateTask }) {
                 );
               })}
             </div>
+          </div>
+
+          {/* Skill Branch Selection */}
+          <div>
+            <label className="block text-xs font-bold uppercase tracking-wider text-cq-muted mb-1.5">
+              Skill Branch
+            </label>
+            <select
+              value={skillCategory}
+              onChange={(e) => setSkillCategory(e.target.value)}
+              className="w-full px-3.5 py-2 bg-cq-secondary border border-cq-border rounded-xl text-xs font-semibold text-cq-text"
+            >
+              {SKILL_OPTIONS.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
           </div>
 
           {/* Difficulty Selection */}
@@ -240,8 +418,16 @@ export default function CreateTaskModal({ isOpen, onClose, onCreateTask }) {
               disabled={submitting}
               className="interactive-btn flex items-center gap-2 px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm hover:shadow transition disabled:opacity-50 cursor-pointer"
             >
-              <Plus className="w-4 h-4" />
-              <span>{submitting ? 'Creating...' : 'Deploy Quest'}</span>
+              {editingTask?._id ? <Save className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+              <span>
+                {submitting
+                  ? editingTask?._id
+                    ? 'Saving...'
+                    : 'Creating...'
+                  : editingTask?._id
+                  ? 'Save Changes'
+                  : 'Deploy Quest'}
+              </span>
             </button>
           </div>
         </form>

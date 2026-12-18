@@ -33,9 +33,9 @@ export const ACHIEVEMENTS_LIST = [
     description: 'Achieve a 3-day active quest streak',
     icon: Flame,
     xpReward: 25,
-    check: (user) => (user?.streak || 1) >= 3,
+    check: (user) => (user?.currentStreak ?? user?.streak ?? 0) >= 3,
     progress: (user) => ({
-      current: Math.min(user?.streak || 1, 3),
+      current: Math.min(user?.currentStreak ?? user?.streak ?? 0, 3),
       target: 3,
       suffix: 'days',
     }),

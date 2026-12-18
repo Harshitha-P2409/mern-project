@@ -1,19 +1,19 @@
 import React from 'react';
-import { Gamepad2, Trophy, LayoutDashboard, Sparkles, Database, Award, Volume2, VolumeX, Sun, Moon } from 'lucide-react';
+import { Gamepad2, Trophy, LayoutDashboard, Sparkles, LogOut, Award, Volume2, VolumeX, Sun, Moon, Coins } from 'lucide-react';
 import { playClickSound } from '../utils/soundEffects';
 
 export default function Navbar({
   activeTab,
   setActiveTab,
   user,
-  onSeedDemo,
-  isSeeding,
   onOpenAchievements,
+  onOpenProfile,
+  onLogout,
   soundOn,
   onToggleSound,
   theme,
   onToggleTheme,
-  isLiveApi,
+  dbConnected,
 }) {
   return (
     <header className="sticky top-0 z-40 bg-cq-surface/95 backdrop-blur-md border-b border-cq-border text-cq-text transition-colors duration-250">
@@ -42,8 +42,8 @@ export default function Navbar({
             <div className="text-[11px] text-cq-muted -mt-0.5 flex items-center gap-1.5 font-medium">
               <span>Academic Quest Hub</span>
               <span className="opacity-40">&bull;</span>
-              <span className={isLiveApi ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : 'text-amber-600 dark:text-amber-400 font-semibold'}>
-                {isLiveApi ? '● Live Connected' : '⚡ Demo Mode'}
+              <span className={dbConnected ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : 'text-amber-600 dark:text-amber-400 font-semibold'}>
+                {dbConnected ? '● Connected' : '● DB Offline'}
               </span>
             </div>
           </div>
@@ -125,33 +125,49 @@ export default function Navbar({
             )}
           </button>
 
-          {/* Seed Demo Button */}
-          <button
-            onClick={onSeedDemo}
-            disabled={isSeeding}
-            title="Populate sample demo data"
-            className="interactive-btn hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cq-surface hover:bg-cq-hover border border-cq-border text-cq-text text-xs font-semibold shadow-xs transition-colors cursor-pointer"
-          >
-            <Database className={`w-3.5 h-3.5 text-blue-600 dark:text-blue-400 ${isSeeding ? 'animate-spin' : ''}`} />
-            <span>Reset</span>
-          </button>
-
-          {/* Student Profile Chip */}
+          {/* Student Profile Chip (Clickable to edit profile) */}
           {user && (
-            <div className="flex items-center gap-2.5 bg-cq-surface border border-cq-border rounded-xl px-3 py-1.5 shadow-xs transition-transform hover:scale-[1.02]">
+            <button
+              type="button"
+              onClick={() => {
+                playClickSound();
+                if (onOpenProfile) onOpenProfile();
+              }}
+              title="View & Edit Scholar Profile"
+              className="flex items-center gap-2.5 bg-cq-surface hover:bg-cq-hover border border-cq-border rounded-xl px-3 py-1.5 shadow-xs transition-all hover:scale-[1.02] cursor-pointer"
+            >
               <div className="w-7 h-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center text-xs font-bold shadow-xs">
                 L{user.level || 1}
               </div>
               <div className="text-left hidden sm:block">
                 <div className="text-xs font-bold text-cq-text leading-tight">
-                  {user.username || 'Student'}
+                  {user.username}
                 </div>
-                <div className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 flex items-center gap-1 font-mono">
-                  <Sparkles className="w-2.5 h-2.5 text-amber-500" />
-                  {user.totalXP || 0} XP
+                <div className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 flex items-center gap-2 font-mono">
+                  <span className="flex items-center gap-0.5">
+                    <Sparkles className="w-2.5 h-2.5 text-amber-500" />
+                    {user.totalXP || 0} XP
+                  </span>
+                  <span className="flex items-center gap-0.5 text-amber-600 dark:text-amber-400">
+                    <Coins className="w-2.5 h-2.5" />
+                    {user.coins ?? 0}
+                  </span>
                 </div>
               </div>
-            </div>
+            </button>
+          )}
+
+          {/* Logout Button */}
+          {onLogout && (
+            <button
+              type="button"
+              onClick={onLogout}
+              title="Log Out"
+              aria-label="Log Out"
+              className="interactive-btn p-2 rounded-xl bg-cq-surface hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-cq-border text-cq-muted hover:text-rose-600 dark:hover:text-rose-400 shadow-xs transition-colors cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
           )}
         </div>
       </div>

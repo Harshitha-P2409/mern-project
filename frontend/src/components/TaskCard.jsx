@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, Sparkles, BookOpen, FlaskConical, Users, Code, Award, Clock, Trash2, Calendar, AlertTriangle } from 'lucide-react';
+import { Check, Sparkles, BookOpen, FlaskConical, Users, Code, Award, Clock, Trash2, Calendar, AlertTriangle, Pencil, RotateCcw } from 'lucide-react';
 import TiltCard from './TiltCard';
 import { playTaskCompleteSound } from '../utils/soundEffects';
 import { triggerConfetti } from '../utils/confetti';
@@ -28,7 +28,7 @@ const DIFFICULTY_STYLES = {
   },
 };
 
-export default function TaskCard({ task, onComplete, onDelete }) {
+export default function TaskCard({ task, onComplete, onDelete, onEdit, onReopen }) {
   const [isPending, setIsPending] = useState(false);
   const [justCompleted, setJustCompleted] = useState(false);
   const [showXpFloat, setShowXpFloat] = useState(false);
@@ -36,6 +36,7 @@ export default function TaskCard({ task, onComplete, onDelete }) {
   const diffStyle = DIFFICULTY_STYLES[task.difficulty] || DIFFICULTY_STYLES.Easy;
   const catMeta = CATEGORY_META[task.category] || CATEGORY_META.Other;
   const CategoryIcon = catMeta.icon;
+  const priorityLabel = task.priority || task.urgency;
 
   const handleCheckboxClick = async (e) => {
     e.stopPropagation();
@@ -128,17 +129,17 @@ export default function TaskCard({ task, onComplete, onDelete }) {
               {diffStyle.xp}
             </span>
 
-            {/* Urgency Badge */}
-            {task.urgency && !isDone && (
+            {/* Urgency / Priority Badge */}
+            {priorityLabel && priorityLabel !== 'Normal' && !isDone && (
               <span
                 className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold rounded-lg border ${
-                  task.urgency === 'Urgent'
+                  priorityLabel === 'Urgent'
                     ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60 animate-pulse'
                     : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
                 }`}
               >
                 <AlertTriangle className="w-2.5 h-2.5" />
-                {task.urgency}
+                {priorityLabel}
               </span>
             )}
           </div>
@@ -154,6 +155,13 @@ export default function TaskCard({ task, onComplete, onDelete }) {
             {task.title}
           </h4>
 
+          {(task.subject || task.description) && (
+            <p className="text-xs text-cq-muted mt-1 line-clamp-2">
+              {task.subject && <span className="font-semibold text-cq-accentText mr-1.5">[{task.subject}]</span>}
+              {task.description}
+            </p>
+          )}
+
           {/* Completion Timestamp */}
           {task.completedAt && (
             <p className="text-[11px] text-cq-subtle mt-1 flex items-center gap-1 font-medium">
@@ -163,18 +171,50 @@ export default function TaskCard({ task, onComplete, onDelete }) {
           )}
         </div>
 
-        {/* Delete Action Button with subtle lift & theme hover */}
-        {onDelete && (
-          <button
-            type="button"
-            onClick={handleDeleteClick}
-            title="Delete Quest"
-            aria-label={`Delete quest: ${task.title}`}
-            className="interactive-btn text-cq-muted/70 hover:text-rose-600 dark:hover:text-rose-400 p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 opacity-75 group-hover:opacity-100 hover:-translate-y-0.5 transition-all cursor-pointer active:scale-90"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
-        )}
+        {/* Action Buttons */}
+        <div className="flex items-center gap-1 shrink-0">
+          {isDone && onReopen && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onReopen(task._id);
+              }}
+              title="Reopen Quest"
+              aria-label={`Reopen quest: ${task.title}`}
+              className="interactive-btn text-cq-muted/70 hover:text-indigo-600 dark:hover:text-indigo-400 p-1.5 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-all cursor-pointer"
+            >
+              <RotateCcw className="w-4 h-4" />
+            </button>
+          )}
+
+          {!isDone && onEdit && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onEdit(task);
+              }}
+              title="Edit Quest"
+              aria-label={`Edit quest: ${task.title}`}
+              className="interactive-btn text-cq-muted/70 hover:text-indigo-600 dark:hover:text-indigo-400 p-1.5 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-950/40 opacity-75 group-hover:opacity-100 transition-all cursor-pointer"
+            >
+              <Pencil className="w-4 h-4" />
+            </button>
+          )}
+
+          {onDelete && (
+            <button
+              type="button"
+              onClick={handleDeleteClick}
+              title="Delete Quest"
+              aria-label={`Delete quest: ${task.title}`}
+              className="interactive-btn text-cq-muted/70 hover:text-rose-600 dark:hover:text-rose-400 p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 opacity-75 group-hover:opacity-100 hover:-translate-y-0.5 transition-all cursor-pointer active:scale-90"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          )}
+        </div>
       </div>
     </TiltCard>
   );

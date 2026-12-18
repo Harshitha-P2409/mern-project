@@ -1,280 +1,301 @@
 import React, { useEffect, useState } from 'react';
-import { Trophy, Medal, Crown, Sparkles, RefreshCw, Flame, Users } from 'lucide-react';
-import TiltCard from './TiltCard';
+import HowItWorksButton from '../features/guidance/HowItWorksButton';
+import { Trophy, RefreshCw, Flame, Users, Sparkles } from 'lucide-react';
 import { playClickSound } from '../utils/soundEffects';
+import { apiRequest } from '../utils/api';
+import { useAuth } from '../context/AuthContext';
+import AvatarArtwork from './AvatarArtwork';
+import ProfileFrameWrapper from './ProfileFrameWrapper';
+
+function PodiumCrown({ rank }) {
+  if (rank === 1) {
+    return (
+      <svg viewBox="0 0 36 28" className="w-8 h-6 -mb-1" aria-hidden="true">
+        <path
+          d="M3 23L6 8L13 15L18 4L23 15L30 8L33 23H3Z"
+          fill="#fbbf24"
+          stroke="#d97706"
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
+        <circle cx="18" cy="3" r="2.2" fill="#fde047" />
+      </svg>
+    );
+  }
+  return null;
+}
+
+function AvatarBadge({ student, rank }) {
+  const ringClass =
+    rank === 1
+      ? 'ring-4 ring-amber-400/70'
+      : rank === 2
+      ? 'ring-4 ring-slate-300/70'
+      : rank === 3
+      ? 'ring-4 ring-orange-300/70'
+      : '';
+
+  return (
+    <ProfileFrameWrapper frameId={student?.equippedCosmetics?.profileFrame} rounded="rounded-2xl" size="md">
+      <AvatarArtwork
+        config={student?.avatarConfig}
+        equippedCosmetics={student?.equippedCosmetics}
+        username={student?.username}
+        className={`w-12 h-12 sm:w-14 sm:h-14 ${ringClass}`}
+        rounded="rounded-2xl"
+      />
+    </ProfileFrameWrapper>
+  );
+}
 
 export default function Leaderboard({ currentUserId, leaderboardData, onRefresh }) {
+  const { user, updateProfile } = useAuth();
+  const [scope, setScope] = useState('all'); // 'all' | 'weekly' | 'department'
   const [leaderboard, setLeaderboard] = useState(leaderboardData || []);
+  const [meta, setMeta] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  const fetchLeaderboard = async () => {
+  const fetchLeaderboard = async (targetScope = scope) => {
     setLoading(true);
     setError(null);
     try {
-      if (onRefresh) {
-        const data = await onRefresh();
-        if (data) setLeaderboard(data);
-      } else {
-        const res = await fetch('/api/leaderboard');
-        const json = await res.json();
-        if (json.success) {
-          setLeaderboard(json.data);
-        } else {
-          setError(json.message || 'Failed to load leaderboard');
-        }
+      const res = await apiRequest(`/api/leaderboard?scope=${targetScope}`);
+      if (res.success) {
+        setLeaderboard(res.data || []);
+        setMeta(res);
+      }
+      if (targetScope === 'all' && onRefresh) {
+        onRefresh();
       }
     } catch (err) {
-      if (!leaderboard || leaderboard.length === 0) {
-        setError('Using demo leaderboard rankings');
-      }
+      setError(err.message || 'Failed to load leaderboard');
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    if (leaderboardData && leaderboardData.length > 0) {
-      setLeaderboard(leaderboardData);
-    } else {
-      fetchLeaderboard();
-    }
-  }, [leaderboardData]);
+    fetchLeaderboard(scope);
+  }, [scope]);
 
-  const top1 = leaderboard[0];
-  const top2 = leaderboard[1];
-  const top3 = leaderboard[2];
+  const toggleOptIn = async () => {
+    const next = user?.weeklyCompetitionOptIn === false;
+    await updateProfile({ weeklyCompetitionOptIn: next });
+    fetchLeaderboard(scope);
+  };
+
+  const podiumEntries = leaderboard.slice(0, 3);
+  const podiumDisplay =
+    podiumEntries.length === 3
+      ? [
+          { student: podiumEntries[1], rank: 2, height: 'h-24', stand: 'bg-slate-200/80 dark:bg-slate-800 border-slate-300 dark:border-slate-700' },
+          { student: podiumEntries[0], rank: 1, height: 'h-32', stand: 'bg-amber-100/90 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700' },
+          { student: podiumEntries[2], rank: 3, height: 'h-20', stand: 'bg-orange-100/80 dark:bg-amber-950/35 border-orange-300 dark:border-amber-800' },
+        ]
+      : podiumEntries.map((student, idx) => ({
+          student,
+          rank: idx + 1,
+          height: idx === 0 ? 'h-28' : 'h-22',
+          stand:
+            idx === 0
+              ? 'bg-amber-100/90 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700'
+              : 'bg-slate-200/80 dark:bg-slate-800 border-slate-300 dark:border-slate-700',
+        }));
 
   return (
-    <div className="max-w-4xl mx-auto space-y-8">
-      {/* Header Banner */}
-      <TiltCard
-        maxTilt={1.2}
-        className="rounded-3xl bg-gradient-to-r from-indigo-950 via-indigo-900 to-blue-950 text-white p-6 md:p-8 shadow-sm"
-      >
-        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center text-amber-300 shadow-sm transition-transform duration-300 hover:scale-110 hover:rotate-6">
-              <Trophy className="w-7 h-7" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-2xl md:text-3xl font-extrabold tracking-tight text-white">
-                  Campus Leaderboard
-                </h2>
-                <span className="flex items-center gap-1 text-xs font-semibold px-2.5 py-0.5 rounded-full bg-amber-400/20 text-amber-200 border border-amber-300/30">
-                  <Flame className="w-3.5 h-3.5 text-amber-400 animate-pulse" /> Active Season
-                </span>
-              </div>
-              <p className="text-xs md:text-sm text-indigo-200 mt-0.5">
-                Top student scholars ranked by all-time XP, quest consistency, and academic milestones.
-              </p>
-            </div>
+    <div className="max-w-5xl mx-auto space-y-6">
+      <div className="cq-surface rounded-3xl p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <div className="w-12 h-12 rounded-2xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 flex items-center justify-center text-amber-600 dark:text-amber-400">
+            <Trophy className="w-6 h-6" />
+          </div>
+          <div>
+            <h2 className="text-xl font-extrabold text-cq-text">Campus Honor Podium</h2>
+            <p className="text-xs text-cq-muted mt-0.5">
+              {scope === 'weekly'
+                ? `Weekly Competition (${meta?.weekInfo?.periodKey || 'This Week'})`
+                : scope === 'department'
+                ? `Department Standings (${user?.department || 'Set department in Profile'})`
+                : 'All-time verified student rankings'}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <HowItWorksButton topicId="leaderboard" />
+          <div className="flex items-center bg-cq-secondary p-1 rounded-xl border border-cq-border">
+            {[
+              { id: 'all', label: 'All-Time' },
+              { id: 'weekly', label: 'Weekly' },
+              { id: 'department', label: 'Department' },
+            ].map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setScope(t.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                  scope === t.id ? 'bg-cq-surface text-cq-text shadow-xs' : 'text-cq-muted'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
           </div>
 
           <button
+            type="button"
             onClick={() => {
               playClickSound();
-              fetchLeaderboard();
+              fetchLeaderboard(scope);
             }}
             disabled={loading}
-            className="interactive-btn self-start sm:self-center flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs font-semibold transition cursor-pointer"
+            aria-label="Refresh leaderboard"
+            className="interactive-btn inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-cq-secondary hover:bg-cq-hover border border-cq-border text-xs font-bold text-cq-text cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>Refresh Ranks</span>
           </button>
         </div>
-      </TiltCard>
+      </div>
 
-      {/* TOP 3 PODIUM DISPLAY */}
-      {leaderboard.length >= 3 && (
-        <div className="pt-2 pb-4">
-          <div className="text-center mb-6">
-            <span className="text-xs uppercase tracking-wider text-cq-muted font-bold flex items-center justify-center gap-1.5 font-mono">
-              <Crown className="w-4 h-4 text-amber-500 animate-pulse" />
-              Honor Podium &mdash; Top 3 Scholars
-            </span>
+      {scope === 'weekly' && (
+        <div className="cq-surface rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="text-xs text-cq-muted">
+            Your Weekly XP:{' '}
+            <strong className="text-indigo-600 dark:text-violet-400 font-mono">
+              {meta?.myWeeklyXP ?? 0} XP
+            </strong>
+            {meta?.myRank && <span className="ml-2 font-bold text-cq-text">(Rank #{meta.myRank})</span>}
           </div>
+          <button
+            type="button"
+            onClick={toggleOptIn}
+            className="px-3 py-1.5 rounded-xl bg-cq-secondary hover:bg-cq-hover border border-cq-border text-xs font-bold text-cq-text cursor-pointer self-start sm:self-center"
+          >
+            {user?.weeklyCompetitionOptIn === false ? 'Opt In to Weekly' : 'Participating in Weekly ✓'}
+          </button>
+        </div>
+      )}
 
-          <div className="flex items-end justify-center gap-3 sm:gap-6 max-w-2xl mx-auto px-2">
-            {/* Rank 2 - Silver (Left) */}
-            {top2 && (
-              <div className="flex-1 max-w-[170px] flex flex-col items-center group/podium transition-transform duration-200 hover:-translate-y-1">
-                <div className="relative mb-2 flex flex-col items-center">
-                  <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-tr from-slate-200 to-slate-100 dark:from-slate-700 dark:to-slate-800 border border-slate-300 dark:border-slate-600 p-0.5 shadow-sm flex items-center justify-center text-slate-600 dark:text-slate-300 transition-transform duration-200 group-hover/podium:scale-105">
-                    <Medal className="w-7 h-7 text-slate-500 dark:text-slate-300" />
+      {podiumDisplay.length > 0 && (
+        <div className="cq-surface rounded-3xl p-6 pb-0 overflow-hidden">
+          <div className="flex items-end justify-center gap-3 sm:gap-6 max-w-2xl mx-auto pt-4">
+            {podiumDisplay.map(({ student, rank, height, stand }) => {
+              const isMe = currentUserId && student._id === currentUserId;
+              return (
+                <div key={student._id} className="flex-1 max-w-[180px] flex flex-col items-center">
+                  <PodiumCrown rank={rank} />
+                  <AvatarBadge student={student} rank={rank} />
+                  <div className="text-center mt-2 mb-3 w-full px-1">
+                    <div className="text-xs sm:text-sm font-extrabold text-cq-text truncate">
+                      {student.username}
+                      {isMe && <span className="ml-1 text-[10px] text-indigo-600">(You)</span>}
+                    </div>
+                    <div className="text-[10px] text-cq-muted truncate">
+                      {student.selectedTitle || 'Novice Scholar'}
+                    </div>
+                    <div className="text-[11px] font-mono font-bold text-indigo-600 dark:text-violet-400">
+                      {student.totalXP || 0} XP &bull; L{student.level || 1}
+                    </div>
+                  </div>
+                  <div
+                    className={`w-full ${height} rounded-t-2xl border-t-2 border-x ${stand} flex flex-col items-center justify-center`}
+                  >
+                    <span className="text-2xl font-black font-mono text-cq-text">#{rank}</span>
                   </div>
                 </div>
-                <div className="text-center w-full mb-2">
-                  <p className="text-xs sm:text-sm font-bold text-cq-text truncate">
-                    {top2.username}
-                  </p>
-                  <p className="text-[11px] font-mono text-indigo-600 dark:text-indigo-400 font-semibold">
-                    {top2.totalXP} XP
-                  </p>
-                </div>
-                {/* Podium Stand */}
-                <div className="w-full h-24 sm:h-28 rounded-t-2xl bg-gradient-to-b from-slate-200 via-slate-100 to-white dark:from-slate-700 dark:via-slate-800 dark:to-slate-900 border-t-2 border-x border-slate-300 dark:border-slate-600 flex flex-col items-center justify-center shadow-xs">
-                  <span className="text-2xl font-black text-slate-600 dark:text-slate-200 font-mono">2</span>
-                  <span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-300 tracking-wider">Silver</span>
-                </div>
-              </div>
-            )}
-
-            {/* Rank 1 - Gold Champion (Center, Tallest) */}
-            {top1 && (
-              <div className="flex-1 max-w-[190px] flex flex-col items-center -translate-y-3 group/podium transition-transform duration-200 hover:-translate-y-4">
-                <div className="relative mb-2 flex flex-col items-center">
-                  <Crown className="w-7 h-7 text-amber-500 -mb-1 z-10 animate-bounce" />
-                  <div className="w-18 h-18 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-tr from-amber-400 via-yellow-200 to-amber-100 dark:from-amber-600 dark:via-amber-500 dark:to-yellow-400 border-2 border-amber-400 p-0.5 shadow-md flex items-center justify-center text-amber-700 dark:text-slate-950 transition-transform duration-200 group-hover/podium:scale-105">
-                    <Trophy className="w-8 h-8 text-amber-600 dark:text-slate-950" />
-                  </div>
-                </div>
-                <div className="text-center w-full mb-2">
-                  <span className="inline-flex text-[10px] uppercase font-extrabold tracking-wider px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/80 mb-0.5">
-                    Campus Champion
-                  </span>
-                  <p className="text-sm sm:text-base font-extrabold text-cq-text truncate">
-                    {top1.username}
-                  </p>
-                  <p className="text-xs font-mono text-amber-700 dark:text-amber-400 font-bold">
-                    {top1.totalXP} XP
-                  </p>
-                </div>
-                {/* Podium Stand */}
-                <div className="w-full h-32 sm:h-36 rounded-t-2xl bg-gradient-to-b from-amber-200 via-amber-100 to-amber-50 dark:from-amber-800/70 dark:via-amber-950/90 dark:to-slate-900 border-t-2 border-x border-amber-300 dark:border-amber-500 flex flex-col items-center justify-center shadow-sm">
-                  <span className="text-3xl font-black text-amber-700 dark:text-amber-400 font-mono">1</span>
-                  <span className="text-[10px] font-bold uppercase text-amber-800 dark:text-amber-300 tracking-wider">Gold</span>
-                </div>
-              </div>
-            )}
-
-            {/* Rank 3 - Bronze (Right) */}
-            {top3 && (
-              <div className="flex-1 max-w-[170px] flex flex-col items-center group/podium transition-transform duration-200 hover:-translate-y-1">
-                <div className="relative mb-2 flex flex-col items-center">
-                  <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-tr from-orange-200 to-amber-100 dark:from-amber-900 dark:to-slate-800 border border-orange-300 dark:border-amber-700 p-0.5 shadow-sm flex items-center justify-center text-orange-700 dark:text-amber-400 transition-transform duration-200 group-hover/podium:scale-105">
-                    <Medal className="w-7 h-7 text-amber-700 dark:text-amber-400" />
-                  </div>
-                </div>
-                <div className="text-center w-full mb-2">
-                  <p className="text-xs sm:text-sm font-bold text-cq-text truncate">
-                    {top3.username}
-                  </p>
-                  <p className="text-[11px] font-mono text-indigo-600 dark:text-indigo-400 font-semibold">
-                    {top3.totalXP} XP
-                  </p>
-                </div>
-                {/* Podium Stand */}
-                <div className="w-full h-20 sm:h-24 rounded-t-2xl bg-gradient-to-b from-orange-200 via-orange-100 to-white dark:from-amber-950/80 dark:via-stone-900 dark:to-slate-900 border-t-2 border-x border-orange-300 dark:border-amber-700 flex flex-col items-center justify-center shadow-xs">
-                  <span className="text-2xl font-black text-amber-800 dark:text-amber-400 font-mono">3</span>
-                  <span className="text-[10px] font-bold uppercase text-amber-800 dark:text-amber-300 tracking-wider">Bronze</span>
-                </div>
-              </div>
-            )}
+              );
+            })}
           </div>
         </div>
       )}
 
-      {/* FULL LEADERBOARD TABLE (Token-based surface & slide micro-interactions) */}
-      <div className="rounded-2xl bg-cq-surface border border-cq-border shadow-sm overflow-hidden">
-        <div className="p-4 px-6 border-b border-cq-border flex items-center justify-between bg-cq-secondary/50">
-          <div className="flex items-center gap-2">
-            <Users className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-            <h3 className="text-sm font-bold text-cq-text">
-              Campus Rankings Overview
-            </h3>
-          </div>
-          <span className="text-xs text-cq-muted font-mono font-medium">
-            {leaderboard.length} Students Listed
+      <div className="cq-surface rounded-3xl overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-cq-border bg-cq-secondary/50 flex items-center justify-between">
+          <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-cq-muted">
+            <Users className="w-4 h-4 text-indigo-500 dark:text-violet-400" />
+            <span>Standings ({leaderboard.length})</span>
           </span>
+          <span className="text-[11px] text-cq-subtle">Verified MongoDB Ledger</span>
         </div>
 
         {loading ? (
-          <div className="py-16 text-center text-cq-subtle text-sm">
-            <RefreshCw className="w-7 h-7 animate-spin mx-auto text-indigo-600 dark:text-indigo-400 mb-2" />
-            Updating rankings...
-          </div>
+          <div className="py-12 text-center text-xs text-cq-muted">Updating rankings...</div>
         ) : error ? (
-          <div className="py-12 text-center text-amber-600 dark:text-amber-400 text-xs px-4">{error}</div>
+          <div className="py-12 text-center text-xs text-rose-600 dark:text-rose-400">{error}</div>
         ) : leaderboard.length === 0 ? (
-          <div className="py-16 text-center text-cq-subtle text-sm">
-            No students found on the leaderboard yet.
+          <div className="py-14 px-6 text-center">
+            <Trophy className="w-10 h-10 text-cq-subtle mx-auto mb-2.5" />
+            <h3 className="text-sm font-bold text-cq-text">No Ranked Scholars Yet</h3>
+            <p className="text-xs text-cq-muted mt-1">
+              Complete quests during this period to earn XP and appear on the leaderboard.
+            </p>
           </div>
         ) : (
           <div className="divide-y divide-cq-border">
             {leaderboard.map((student, idx) => {
-              const rank = idx + 1;
-              const isCurrentUser = currentUserId && (student._id === currentUserId || student.isCurrent);
-
+              const rank = student.rank || idx + 1;
+              const isCurrentUser = currentUserId && student._id === currentUserId;
               return (
                 <div
-                  key={student._id || idx}
-                  className={`group flex items-center justify-between p-4 md:px-6 transition-all duration-200 hover:translate-x-1.5 ${
+                  key={student._id}
+                  className={`px-5 py-3.5 flex items-center justify-between gap-4 transition ${
                     isCurrentUser
-                      ? 'bg-cq-accentSoft border-l-4 border-indigo-600 dark:border-indigo-400'
+                      ? 'bg-cq-accentSoft border-l-4 border-indigo-600 dark:border-violet-400'
                       : 'hover:bg-cq-hover'
                   }`}
                 >
-                  <div className="flex items-center gap-4">
-                    {/* Rank Badge */}
-                    <div
-                      className={`w-8 h-8 rounded-xl flex items-center justify-center font-mono text-xs font-bold transition-transform duration-200 group-hover:scale-105 ${
-                        rank === 1
-                          ? 'bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-700'
-                          : rank === 2
-                          ? 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-600'
-                          : rank === 3
-                          ? 'bg-orange-100 dark:bg-orange-950/60 text-orange-800 dark:text-orange-300 border border-orange-200 dark:border-orange-800'
-                          : 'bg-cq-secondary text-cq-muted border border-cq-border'
-                      }`}
-                    >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <span className="w-8 h-8 rounded-xl bg-cq-secondary border border-cq-border flex items-center justify-center font-mono text-xs font-bold text-cq-text shrink-0">
                       #{rank}
-                    </div>
-
-                    {/* Student Info */}
-                    <div>
+                    </span>
+                    <ProfileFrameWrapper frameId={student?.equippedCosmetics?.profileFrame} size="sm" showBadge={false}>
+                      <AvatarArtwork
+                        config={student.avatarConfig}
+                        equippedCosmetics={student.equippedCosmetics}
+                        username={student.username}
+                        className="w-9 h-9"
+                      />
+                    </ProfileFrameWrapper>
+                    <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-cq-text text-sm md:text-base">
+                        <span className="text-sm font-bold text-cq-text truncate">
                           {student.username}
                         </span>
+                        <span className="hidden sm:inline text-[10px] px-2 py-0.5 rounded-full bg-cq-secondary text-cq-muted font-semibold">
+                          {student.selectedTitle || 'Novice Scholar'}
+                        </span>
                         {isCurrentUser && (
-                          <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-cq-accentSoft text-cq-accentText border border-cq-border">
-                            YOU
-                          </span>
-                        )}
-                        {rank === 1 && (
-                          <span className="hidden sm:inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300">
-                            Champion
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-600 dark:bg-violet-600 text-white">
+                            You
                           </span>
                         )}
                       </div>
-                      <div className="text-xs text-cq-muted mt-0.5 flex items-center gap-2">
-                        <span>Level {student.level || 1} Scholar</span>
-                        {student.streak && (
-                          <span className="text-amber-600 dark:text-amber-400 flex items-center gap-0.5 font-mono font-medium">
-                            <Flame className="w-3 h-3" /> {student.streak}d streak
-                          </span>
+                      <div className="text-[11px] text-cq-muted flex items-center gap-2 mt-0.5">
+                        <span>Level {student.level || 1}</span>
+                        {student.department && (
+                          <>
+                            <span>&bull;</span>
+                            <span>{student.department}</span>
+                          </>
+                        )}
+                        {(student.currentStreak ?? student.streak ?? 0) > 0 && (
+                          <>
+                            <span>&bull;</span>
+                            <span className="inline-flex items-center gap-0.5 text-amber-600 dark:text-amber-400 font-mono">
+                              <Flame className="w-3 h-3" />
+                              {student.currentStreak ?? student.streak}d
+                            </span>
+                          </>
                         )}
                       </div>
                     </div>
                   </div>
 
-                  {/* Level & XP Stats */}
-                  <div className="flex items-center gap-6">
-                    <div className="hidden sm:block text-right">
-                      <span className="text-[10px] uppercase font-semibold text-cq-subtle block">Tier</span>
-                      <span className="text-xs font-bold font-mono text-cq-muted">
-                        Level {student.level || 1}
-                      </span>
-                    </div>
-
-                    <div className="text-right min-w-[85px] transition-transform duration-200 group-hover:scale-105">
-                      <span className="text-[10px] uppercase font-semibold text-cq-subtle block">Total XP</span>
-                      <div className="text-base md:text-lg font-bold font-mono text-indigo-600 dark:text-indigo-400 flex items-center justify-end gap-1">
-                        <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                        {student.totalXP || 0}
-                      </div>
+                  <div className="text-right font-mono shrink-0">
+                    <div className="text-sm font-extrabold text-indigo-600 dark:text-violet-400 inline-flex items-center gap-1">
+                      <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                      {student.totalXP || 0} XP
                     </div>
                   </div>
                 </div>

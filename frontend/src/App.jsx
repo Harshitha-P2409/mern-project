@@ -1,617 +1,898 @@
-import React, { useState, useEffect } from 'react';
-import Navbar from './components/Navbar';
+import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
+import { MotionConfig, AnimatePresence, motion } from 'framer-motion';
+import Sidebar from './components/Sidebar';
+import TopBar from './components/TopBar';
 import Dashboard from './components/Dashboard';
+import MyQuestsPage from './components/MyQuestsPage';
+import CampusMapPage from './components/CampusMapPage';
+import BossBattlesPage from './components/BossBattlesPage';
+import SkillTreePage from './components/SkillTreePage';
+import ChallengesPage from './components/ChallengesPage';
+import QuestChainsPage from './components/QuestChainsPage';
+import ProgressionRoadmapPage from './components/ProgressionRoadmapPage';
+import CampusStorePage from './components/CampusStorePage';
+import InventoryPage from './components/InventoryPage';
+import CoinHistoryPage from './components/CoinHistoryPage';
+import { useNavigationHistory, getRoleHomePage } from './features/navigation/useNavigationHistory';
+
+const ProductivityPage = lazy(() => import('./features/productivity/ProductivityPage'));
+const AnalyticsPage = lazy(() => import('./features/analytics/AnalyticsPage'));
+const CommunityPage = lazy(() => import('./features/community/CommunityPage'));
+const FacultyDashboard = lazy(() => import('./features/management/FacultyDashboard'));
+const AdminDashboard = lazy(() => import('./features/management/AdminDashboard'));
+const StudentAssignments = lazy(() => import('./features/management/StudentAssignments'));
 import Leaderboard from './components/Leaderboard';
+import AchievementsGallery from './components/AchievementsGallery';
+import ProfilePage from './components/ProfilePage';
+import SettingsPage from './components/SettingsPage';
 import CreateTaskModal from './components/CreateTaskModal';
-import AchievementsModal from './components/AchievementsModal';
-import PresenterBar from './components/PresenterBar';
-import { Trophy, Sparkles, X, Shield, CheckCircle2, AlertCircle } from 'lucide-react';
+import CompanionModal from './components/CompanionModal';
+import AvatarCustomizerModal from './components/AvatarCustomizerModal';
+import AuthScreen from './components/AuthScreen';
+import { Trophy, Sparkles, X, CheckCircle2, AlertCircle } from 'lucide-react';
 import { playLevelUpSound, setSoundEnabled } from './utils/soundEffects';
 import { triggerGrandCelebration } from './utils/confetti';
+import { triggerCelebration } from './features/visuals/CelebrationHost';
+import { useAuth } from './context/AuthContext';
+import { apiRequest } from './utils/api';
 
-// Default demo student data for seamless offline/presentation resilience
-const DEFAULT_USER = {
-  _id: 'user_alex_quest',
-  username: 'AlexQuest',
-  email: 'alex@campus.edu',
-  totalXP: 65,
-  level: 1,
-  streak: 4,
-};
-
-const DEFAULT_TASKS = [
-  {
-    _id: 'task_1',
-    userId: 'user_alex_quest',
-    title: 'Complete CS301 Database Assignment 3: Query Optimization',
-    category: 'Assignment',
-    difficulty: 'Hard',
-    urgency: 'Urgent',
-    completed: false,
-    createdAt: new Date().toISOString(),
-  },
-  {
-    _id: 'task_2',
-    userId: 'user_alex_quest',
-    title: 'Finish OS Lab 4: Virtual Memory & Page Replacement',
-    category: 'Lab',
-    difficulty: 'Medium',
-    urgency: 'Due Soon',
-    completed: false,
-    createdAt: new Date().toISOString(),
-  },
-  {
-    _id: 'task_3',
-    userId: 'user_alex_quest',
-    title: 'Attend Robotics Club Weekly Project Sprint',
-    category: 'Club',
-    difficulty: 'Easy',
-    urgency: 'Normal',
-    completed: false,
-    createdAt: new Date().toISOString(),
-  },
-  {
-    _id: 'task_4',
-    userId: 'user_alex_quest',
-    title: 'Review Chapter 5 Graph Algorithms for Midterm Exam',
-    category: 'Study',
-    difficulty: 'Hard',
-    urgency: 'Due Soon',
-    completed: false,
-    createdAt: new Date().toISOString(),
-  },
-  {
-    _id: 'task_5',
-    userId: 'user_alex_quest',
-    title: 'Submit IEEE Student Chapter Hackathon Report',
-    category: 'Club',
-    difficulty: 'Easy',
-    urgency: 'Normal',
-    completed: true,
-    completedAt: new Date().toISOString(),
-    createdAt: new Date(Date.now() - 86400000).toISOString(),
-  },
-];
-
-const DEFAULT_LEADERBOARD = [
-  { _id: 'u_1', username: 'PixelKnight', totalXP: 340, level: 4, streak: 9, rank: 1 },
-  { _id: 'u_2', username: 'CodeNinja', totalXP: 220, level: 3, streak: 6, rank: 2 },
-  { _id: 'u_3', username: 'ByteWizard', totalXP: 140, level: 2, streak: 5, rank: 3 },
-  { _id: 'user_alex_quest', username: 'AlexQuest', totalXP: 65, level: 1, streak: 4, rank: 4, isCurrent: true },
-];
+function PageSkeleton() {
+  return (
+    <div className="max-w-7xl mx-auto space-y-6 animate-pulse">
+      <div className="h-52 rounded-3xl bg-cq-secondary border border-cq-border" />
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="lg:col-span-7 h-72 rounded-3xl bg-cq-secondary border border-cq-border" />
+        <div className="lg:col-span-5 space-y-4">
+          <div className="h-32 rounded-3xl bg-cq-secondary border border-cq-border" />
+          <div className="h-36 rounded-3xl bg-cq-secondary border border-cq-border" />
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState('dashboard');
-  const [user, setUser] = useState(DEFAULT_USER);
-  const [tasks, setTasks] = useState(DEFAULT_TASKS);
-  const [leaderboardData, setLeaderboardData] = useState(DEFAULT_LEADERBOARD);
-  const [loading, setLoading] = useState(true);
-  const [isLiveApi, setIsLiveApi] = useState(false);
-  const [soundOn, setSoundOn] = useState(true);
+  const {
+    user,
+    setUser,
+    dailyBonusAvailable,
+    setDailyBonusAvailable,
+    loading: authLoading,
+    logout,
+    updateProfile,
+  } = useAuth();
 
-  // Theme State (Persisted in localStorage)
-  const [theme, setTheme] = useState(() => {
-    if (typeof window !== 'undefined') {
-      return localStorage.getItem('campusquest_theme') || 'light';
+  const closeTransientOverlays = useCallback(() => {
+    setMobileMenuOpen(false);
+    setIsModalOpen(false);
+    setIsCompanionModalOpen(false);
+    setIsAvatarModalOpen(false);
+  }, []);
+
+  const {
+    activePage,
+    navigate: setActivePage,
+    goBack,
+    canGoBack,
+    clearHistory,
+  } = useNavigationHistory({
+    role: user?.role || 'STUDENT',
+    onBeforeLeave: closeTransientOverlays,
+  });
+  const [questCategoryFilter, setQuestCategoryFilter] = useState('All');
+  const [questStatusFilter, setQuestStatusFilter] = useState('Active');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('campusquest_sidebar_collapsed') === 'true';
+    } catch {
+      return false;
     }
-    return 'light';
+  });
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const [tasks, setTasks] = useState([]);
+  const [leaderboardData, setLeaderboardData] = useState([]);
+  const [activeBoss, setActiveBoss] = useState(null);
+  const [dailyMissions, setDailyMissions] = useState([]);
+  const [dataLoading, setDataLoading] = useState(false);
+  const [dataError, setDataError] = useState('');
+
+  // Companion celebration state
+  const [celebratingCompanion, setCelebratingCompanion] = useState(false);
+  const [companionMessage, setCompanionMessage] = useState('');
+
+  // Preferences
+  const [soundOn, setSoundOn] = useState(() => {
+    try {
+      return localStorage.getItem('campusquest_sound') !== 'false';
+    } catch {
+      return true;
+    }
   });
 
-  // Sync theme with document element
-  useEffect(() => {
-    if (theme === 'dark') {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
+  const [reducedMotion, setReducedMotion] = useState(() => {
+    try {
+      return localStorage.getItem('campusquest_reduced_motion') === 'true';
+    } catch {
+      return false;
     }
-    localStorage.setItem('campusquest_theme', theme);
-  }, [theme]);
+  });
 
-  const toggleTheme = () => {
-    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  const [themeMode, setThemeMode] = useState(() => {
+    try {
+      return localStorage.getItem('campusquest_theme') || 'light';
+    } catch {
+      return 'light';
+    }
+  });
+  const [systemDark, setSystemDark] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)').matches : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const handler = (e) => setSystemDark(e.matches);
+    mq.addEventListener('change', handler);
+    return () => mq.removeEventListener('change', handler);
+  }, []);
+
+  const isDark = themeMode === 'dark' || (themeMode === 'system' && systemDark);
+
+  useEffect(() => {
+    if (user?.selectedTheme && ['light', 'dark', 'system'].includes(user.selectedTheme)) {
+      setThemeMode(user.selectedTheme);
+    }
+  }, [user?._id, user?.selectedTheme]);
+
+  useEffect(() => {
+    if (!user?._id) {
+      clearHistory('dashboard');
+      return;
+    }
+    clearHistory(getRoleHomePage(user.role));
+  }, [user?._id, user?.role, clearHistory]);
+
+  const handleThemeChange = (nextMode) => {
+    setThemeMode(nextMode);
+    if (user) {
+      updateProfile({
+        selectedTheme: nextMode,
+        environmentPrefs: { timeOfDay: 'auto' },
+      }).catch(() => {});
+    }
   };
 
-  // Modals
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isAchievementsOpen, setIsAchievementsOpen] = useState(false);
-  const [levelUpModal, setLevelUpModal] = useState(null); // { newLevel, xpGained }
-  const [isSeeding, setIsSeeding] = useState(false);
-  // Floating Toast Notification State
-  const [toast, setToast] = useState(null); // { message, type: 'success' | 'error' }
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', isDark);
+    try {
+      localStorage.setItem('campusquest_theme', themeMode);
+    } catch {}
+  }, [isDark, themeMode]);
 
-  const showToast = (message, type = 'success') => {
+  const [previewAccentTheme, setPreviewAccentTheme] = useState(null);
+  const activeAccentTheme = previewAccentTheme || user?.equippedCosmetics?.colorTheme || '';
+
+  useEffect(() => {
+    if (activeAccentTheme) {
+      document.documentElement.setAttribute('data-accent', activeAccentTheme);
+    } else {
+      document.documentElement.removeAttribute('data-accent');
+    }
+  }, [activeAccentTheme]);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('reduced-motion', reducedMotion);
+    try {
+      localStorage.setItem('campusquest_reduced_motion', String(reducedMotion));
+    } catch {}
+  }, [reducedMotion]);
+
+  useEffect(() => {
+    setSoundEnabled(soundOn);
+    try {
+      localStorage.setItem('campusquest_sound', String(soundOn));
+    } catch {}
+  }, [soundOn]);
+
+  const toggleSidebarCollapse = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('campusquest_sidebar_collapsed', String(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  // Modals & Toasts
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingTask, setEditingTask] = useState(null);
+  const [isCompanionModalOpen, setIsCompanionModalOpen] = useState(false);
+  const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false);
+  const [levelUpModal, setLevelUpModal] = useState(null);
+  const [toast, setToast] = useState(null);
+
+  const showToast = useCallback((message, type = 'success') => {
     setToast({ message, type });
     setTimeout(() => {
       setToast((current) => (current?.message === message ? null : current));
-    }, 3200);
-  };
-
-  // 1. Dual-Mode App Initialization
-  useEffect(() => {
-    const initializeApp = async () => {
-      setLoading(true);
-      try {
-        const usersRes = await fetch('/api/users');
-        if (!usersRes.ok) throw new Error('API offline');
-
-        const usersData = await usersRes.json();
-        let currentUser = null;
-
-        if (usersData.success && usersData.data && usersData.data.length > 0) {
-          currentUser = { ...usersData.data[0], streak: 4 };
-          setIsLiveApi(true);
-        } else {
-          // Auto-seed demo if empty
-          const seedRes = await fetch('/api/seed', { method: 'POST' });
-          const seedData = await seedRes.json();
-          if (seedData.success && seedData.defaultUser) {
-            currentUser = { ...seedData.defaultUser, streak: 4 };
-            setIsLiveApi(true);
-          }
-        }
-
-        if (currentUser) {
-          setUser(currentUser);
-          await loadTasksFromApi(currentUser._id);
-          await loadLeaderboardFromApi();
-        }
-      } catch (err) {
-        console.info('Running in high-performance local demo mode:', err.message);
-        setIsLiveApi(false);
-        const savedUser = localStorage.getItem('cq_demo_user');
-        const savedTasks = localStorage.getItem('cq_demo_tasks');
-        if (savedUser) setUser(JSON.parse(savedUser));
-        if (savedTasks) setTasks(JSON.parse(savedTasks));
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    initializeApp();
+    }, 3400);
   }, []);
 
-  // Sync offline storage
-  useEffect(() => {
-    if (!isLiveApi && user) {
-      localStorage.setItem('cq_demo_user', JSON.stringify(user));
-    }
-  }, [user, isLiveApi]);
+  const triggerCompanionReaction = useCallback((msg) => {
+    setCompanionMessage(msg);
+    setCelebratingCompanion(true);
+    setTimeout(() => {
+      setCelebratingCompanion(false);
+      setCompanionMessage('');
+    }, 3500);
+  }, []);
 
-  useEffect(() => {
-    if (!isLiveApi && tasks) {
-      localStorage.setItem('cq_demo_tasks', JSON.stringify(tasks));
+  const loadTasksFromApi = useCallback(async () => {
+    const res = await apiRequest('/api/tasks');
+    if (res.success) {
+      setTasks(res.data || []);
     }
-  }, [tasks, isLiveApi]);
+  }, []);
 
-  // Load Tasks via API
-  const loadTasksFromApi = async (userId) => {
+  const loadLeaderboardFromApi = useCallback(async () => {
     try {
-      const res = await fetch(`/api/tasks?userId=${userId}`);
-      const data = await res.json();
-      if (data.success) {
-        setTasks(data.data);
+      const res = await apiRequest('/api/leaderboard');
+      if (res.success) {
+        setLeaderboardData(res.data || []);
+        return res.data || [];
       }
     } catch (err) {
-      console.warn('Could not fetch tasks from API, using cached:', err);
+      console.warn('Could not fetch leaderboard:', err.message);
     }
-  };
+    return null;
+  }, []);
 
-  // Load Leaderboard via API
-  const loadLeaderboardFromApi = async () => {
+  const loadDashboardExtras = useCallback(async () => {
     try {
-      const res = await fetch('/api/leaderboard');
-      const data = await res.json();
-      if (data.success && data.data) {
-        setLeaderboardData(data.data);
+      const [bossRes, chalRes] = await Promise.all([
+        apiRequest('/api/bosses'),
+        apiRequest('/api/challenges'),
+      ]);
+      if (bossRes?.success) {
+        setActiveBoss((bossRes.data || []).find((b) => b.status === 'Active') || null);
       }
-    } catch (err) {
-      console.warn('Could not fetch leaderboard from API:', err);
-    }
-  };
-
-  // 2. Mark Task as Complete (+XP & Level-Up check)
-  const handleCompleteTask = async (taskId) => {
-    const taskToComplete = tasks.find((t) => t._id === taskId);
-    if (!taskToComplete || taskToComplete.completed) return;
-
-    const xpGained =
-      taskToComplete.difficulty === 'Hard'
-        ? 50
-        : taskToComplete.difficulty === 'Medium'
-        ? 25
-        : 10;
-
-    if (isLiveApi) {
-      try {
-        const res = await fetch(`/api/tasks/${taskId}/complete`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-        });
-        const data = await res.json();
-        if (data.success) {
-          setTasks((prev) =>
-            prev.map((t) => (t._id === taskId ? data.data.task : t))
-          );
-          if (data.data.user) {
-            setUser((prev) => ({
-              ...prev,
-              totalXP: data.data.user.totalXP,
-              level: data.data.user.level,
-            }));
-          }
-          if (data.data.leveledUp) {
-            playLevelUpSound();
-            triggerGrandCelebration();
-            setLevelUpModal({
-              newLevel: data.data.newLevel,
-              xpGained: data.data.xpGained,
-            });
-          }
-          loadLeaderboardFromApi();
-          return;
-        }
-      } catch (e) {
-        console.warn('API completion failed, using local handler:', e);
+      if (chalRes?.success && chalRes.data) {
+        setDailyMissions(chalRes.data.dailyMissions || []);
       }
+    } catch {
+      // Non-critical dashboard summary
+    }
+  }, []);
+
+  const handleRefreshAll = useCallback(async () => {
+    try {
+      const [meRes] = await Promise.all([
+        apiRequest('/api/auth/me'),
+        loadTasksFromApi(),
+        loadDashboardExtras(),
+      ]);
+      if (meRes?.user) {
+        setUser(meRes.user);
+      }
+    } catch {
+      // Keep existing state if transient error
+    }
+  }, [loadTasksFromApi, loadDashboardExtras, setUser]);
+
+  useEffect(() => {
+    if (!user?._id) {
+      setTasks([]);
+      setLeaderboardData([]);
+      setActiveBoss(null);
+      setDailyMissions([]);
+      return;
     }
 
-    // Local / Offline completion logic
-    const newTotalXP = (user?.totalXP || 0) + xpGained;
-    const oldLevel = user?.level || 1;
-    const newLevel = Math.floor(newTotalXP / 100) + 1;
-    const leveledUp = newLevel > oldLevel;
-
-    setTasks((prev) =>
-      prev.map((t) =>
-        t._id === taskId
-          ? { ...t, completed: true, completedAt: new Date().toISOString() }
-          : t
-      )
-    );
-
-    setUser((prev) => ({
-      ...prev,
-      totalXP: newTotalXP,
-      level: newLevel,
-    }));
-
-    setLeaderboardData((prev) => {
-      const updated = prev.map((s) =>
-        s._id === user?._id || s.isCurrent
-          ? { ...s, totalXP: newTotalXP, level: newLevel }
-          : s
-      );
-      return [...updated].sort((a, b) => b.totalXP - a.totalXP);
-    });
-
-    if (leveledUp) {
-      playLevelUpSound();
-      triggerGrandCelebration();
-      setLevelUpModal({
-        newLevel,
-        xpGained,
-      });
-    }
-  };
-
-  // 3. Delete Task (CRUD - DELETE)
-  const handleDeleteTask = async (taskId) => {
-    if (isLiveApi) {
+    let cancelled = false;
+    const fetchUserData = async () => {
+      setDataLoading(true);
+      setDataError('');
       try {
-        const res = await fetch(`/api/tasks/${taskId}`, { method: 'DELETE' });
-        const data = await res.json();
-        if (!res.ok || !data.success) {
-          throw new Error(data.message || 'Failed to delete quest from database');
-        }
+        await Promise.all([loadTasksFromApi(), loadLeaderboardFromApi(), loadDashboardExtras()]);
       } catch (err) {
-        console.error('API delete error:', err);
-        showToast(err.message || 'Failed to delete quest', 'error');
-        throw err;
-      }
-    }
-
-    // Immediate state removal without page reload
-    setTasks((prev) => prev.filter((t) => t._id !== taskId));
-    showToast('Quest deleted successfully.', 'success');
-  };
-
-  // 4. Create Task
-  const handleCreateTask = async ({ title, category, difficulty, urgency }) => {
-    if (isLiveApi && user?._id) {
-      try {
-        const res = await fetch('/api/tasks', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            userId: user._id,
-            title,
-            category,
-            difficulty,
-          }),
-        });
-        const data = await res.json();
-        if (data.success) {
-          setTasks((prev) => [{ ...data.data, urgency }, ...prev]);
-          return;
+        if (!cancelled) {
+          setDataError(err.message || 'Failed to load your quests');
+          showToast(err.message || 'Failed to load quests', 'error');
         }
-      } catch (e) {
-        console.warn('API task creation failed, using local handler:', e);
+      } finally {
+        if (!cancelled) {
+          setDataLoading(false);
+        }
       }
-    }
-
-    const newTask = {
-      _id: 'task_' + Date.now(),
-      userId: user?._id || 'user_alex_quest',
-      title,
-      category,
-      difficulty,
-      urgency,
-      completed: false,
-      createdAt: new Date().toISOString(),
     };
-    setTasks((prev) => [newTask, ...prev]);
-  };
 
-  // 5. Seed / Reset Demo
-  const handleSeedDemo = async () => {
-    setIsSeeding(true);
+    fetchUserData();
+    return () => {
+      cancelled = true;
+    };
+  }, [user?._id, loadTasksFromApi, loadLeaderboardFromApi, showToast]);
+
+  const handleCompleteTask = async (taskId) => {
     try {
-      if (isLiveApi) {
-        const res = await fetch('/api/seed', { method: 'POST' });
-        const data = await res.json();
-        if (data.success && data.defaultUser) {
-          setUser({ ...data.defaultUser, streak: 4 });
-          await loadTasksFromApi(data.defaultUser._id);
-          await loadLeaderboardFromApi();
-          setIsSeeding(false);
-          return;
+      const res = await apiRequest(`/api/tasks/${taskId}/complete`, { method: 'PATCH' });
+      if (res.success && res.data) {
+        const {
+          task,
+          user: updatedUser,
+          leveledUp,
+          newLevel,
+          xpGained,
+          coinsGained,
+          newlyUnlocked,
+          rewardAlreadyClaimed,
+        } = res.data;
+
+        setTasks((prev) => prev.map((t) => (t._id === taskId ? task : t)));
+        if (updatedUser) setUser(updatedUser);
+
+        if (leveledUp) {
+          playLevelUpSound();
+          triggerGrandCelebration();
+          setLevelUpModal({ newLevel, xpGained });
+          triggerCompanionReaction(`Awesome! Level ${newLevel} unlocked!`);
+        } else if (newlyUnlocked && newlyUnlocked.length > 0) {
+          const achBonusXP = newlyUnlocked.reduce((s, a) => s + (a.xpReward || 0), 0);
+          const questXP = Math.max(0, (xpGained || 0) - achBonusXP);
+          showToast(
+            `Quest +${questXP} XP + ${newlyUnlocked.map((a) => a.title).join(', ')} (+${achBonusXP} XP) = +${xpGained} XP, +${coinsGained}c`,
+            'success'
+          );
+          triggerCelebration({
+            type: 'achievement',
+            title: newlyUnlocked[0].title,
+            subtitle: `+${xpGained} XP • +${coinsGained} Coins`,
+          });
+          triggerCompanionReaction(`Badge unlocked: ${newlyUnlocked[0].title}!`);
+        } else if (rewardAlreadyClaimed) {
+          showToast('Quest completed (rewards already claimed previously).', 'success');
+        } else {
+          showToast(`Quest completed! +${xpGained} XP, +${coinsGained} Coins`, 'success');
+          triggerCelebration({
+            type: 'xp',
+            title: `+${xpGained} XP`,
+            subtitle: `+${coinsGained} Coins earned`,
+          });
+          triggerCompanionReaction('That assignment is officially conquered!');
         }
+
+        loadLeaderboardFromApi();
+        loadDashboardExtras();
       }
-    } catch (e) {
-      console.warn('Live seed error, resetting local:', e);
-    }
-
-    setUser(DEFAULT_USER);
-    setTasks(DEFAULT_TASKS);
-    setLeaderboardData(DEFAULT_LEADERBOARD);
-    localStorage.removeItem('cq_demo_user');
-    localStorage.removeItem('cq_demo_tasks');
-    setIsSeeding(false);
-  };
-
-  // 6. Presentation Controller Triggers
-  const handleAddXP = (amount) => {
-    const newTotalXP = (user?.totalXP || 0) + amount;
-    const oldLevel = user?.level || 1;
-    const newLevel = Math.floor(newTotalXP / 100) + 1;
-    const leveledUp = newLevel > oldLevel;
-
-    setUser((prev) => ({
-      ...prev,
-      totalXP: newTotalXP,
-      level: newLevel,
-    }));
-
-    setLeaderboardData((prev) => {
-      const updated = prev.map((s) =>
-        s._id === user?._id || s.isCurrent
-          ? { ...s, totalXP: newTotalXP, level: newLevel }
-          : s
-      );
-      return [...updated].sort((a, b) => b.totalXP - a.totalXP);
-    });
-
-    if (leveledUp) {
-      playLevelUpSound();
-      triggerGrandCelebration();
-      setLevelUpModal({
-        newLevel,
-        xpGained: amount,
-      });
+    } catch (err) {
+      showToast(err.message || 'Failed to complete quest', 'error');
+      throw err;
     }
   };
 
-  const handleTriggerLevelUp = () => {
-    const nextLevel = (user?.level || 1) + 1;
-    const targetXP = (nextLevel - 1) * 100 + 15;
-    setUser((prev) => ({
-      ...prev,
-      level: nextLevel,
-      totalXP: targetXP,
-    }));
-    setLevelUpModal({
-      newLevel: nextLevel,
-      xpGained: 50,
+  const handleReopenTask = async (taskId) => {
+    try {
+      const res = await apiRequest(`/api/tasks/${taskId}/reopen`, { method: 'PATCH' });
+      if (res.success && res.data) {
+        setTasks((prev) => prev.map((t) => (t._id === taskId ? res.data : t)));
+        showToast('Quest reopened.', 'success');
+      }
+    } catch (err) {
+      showToast(err.message || 'Failed to reopen quest', 'error');
+    }
+  };
+
+  const handleCreateTask = async (payload) => {
+    const res = await apiRequest('/api/tasks', {
+      method: 'POST',
+      body: JSON.stringify(payload),
     });
+    if (res.success && res.data) {
+      setTasks((prev) => [res.data, ...prev]);
+      showToast('Quest created!', 'success');
+    }
   };
 
-  const handleIncrementStreak = () => {
-    setUser((prev) => ({
-      ...prev,
-      streak: (prev.streak || 1) + 1,
-    }));
+  const handleUpdateTask = async (taskId, payload) => {
+    const res = await apiRequest(`/api/tasks/${taskId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+    if (res.success && res.data) {
+      setTasks((prev) => prev.map((t) => (t._id === taskId ? res.data : t)));
+      showToast('Quest updated!', 'success');
+    }
   };
 
-  const handleToggleSound = () => {
-    const next = !soundOn;
-    setSoundOn(next);
-    setSoundEnabled(next);
+  const handleArchiveTask = async (taskId) => {
+    await handleUpdateTask(taskId, { status: 'Archived' });
   };
+
+  const handleRestoreTask = async (taskId) => {
+    await handleUpdateTask(taskId, { status: 'Pending' });
+  };
+
+  const handleDeleteTask = async (taskId) => {
+    try {
+      await apiRequest(`/api/tasks/${taskId}`, { method: 'DELETE' });
+      setTasks((prev) => prev.filter((t) => t._id !== taskId));
+      showToast('Quest deleted.', 'success');
+    } catch (err) {
+      showToast(err.message || 'Failed to delete quest', 'error');
+      throw err;
+    }
+  };
+
+  const handleClaimDailyBonus = async () => {
+    try {
+      const res = await apiRequest('/api/users/daily-bonus', { method: 'POST' });
+      if (res.success && res.data) {
+        setUser(res.data.user);
+        setDailyBonusAvailable(false);
+        if (res.data.leveledUp) {
+          playLevelUpSound();
+          triggerGrandCelebration();
+          setLevelUpModal({
+            newLevel: res.data.newLevel,
+            xpGained: res.data.xpGained,
+          });
+        } else {
+          showToast(
+            `Daily chest opened! +${res.data.xpGained} XP, +${res.data.coinsGained} Coins`,
+            'success'
+          );
+          triggerCelebration({
+            type: 'xp',
+            title: `+${res.data.xpGained} XP Earned`,
+            subtitle: `Daily chest opened (+${res.data.coinsGained} Coins)`,
+          });
+          triggerCompanionReaction('One step closer to your next level!');
+        }
+        loadLeaderboardFromApi();
+        loadDashboardExtras();
+      }
+    } catch (err) {
+      showToast(err.message || 'Could not claim daily bonus', 'error');
+    }
+  };
+
+  const handleLogout = async () => {
+    await logout();
+    setActivePage('dashboard');
+    showToast('Logged out successfully.', 'success');
+  };
+
+  const handleNavigateWithFilter = (page, filter) => {
+    setQuestCategoryFilter(filter?.category || 'All');
+    setQuestStatusFilter(filter?.status || 'Active');
+    setActivePage(page);
+  };
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-ambient-pattern text-cq-text flex flex-col items-center justify-center">
+        <div className="w-10 h-10 border-4 border-indigo-600 dark:border-violet-400 border-t-transparent rounded-full animate-spin mb-3" />
+        <p className="text-xs font-bold tracking-wider uppercase text-cq-muted">
+          Entering CampusQuest...
+        </p>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>
+        <AuthScreen
+          isDark={isDark}
+          onToggleTheme={() => setThemeMode(isDark ? 'light' : 'dark')}
+        />
+      </MotionConfig>
+    );
+  }
 
   return (
-    <div className="min-h-screen bg-ambient-pattern text-cq-text flex flex-col font-sans selection:bg-indigo-500 selection:text-white transition-colors duration-250 relative">
-      {/* Navigation Header with Theme Toggle */}
-      <Navbar
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
-        user={user}
-        onSeedDemo={handleSeedDemo}
-        isSeeding={isSeeding}
-        onOpenAchievements={() => setIsAchievementsOpen(true)}
-        soundOn={soundOn}
-        onToggleSound={handleToggleSound}
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        isLiveApi={isLiveApi}
-      />
+    <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>
+      <div className="min-h-screen bg-ambient-pattern text-cq-text flex font-sans">
+        <Sidebar
+          activePage={activePage}
+          onNavigate={(page) => {
+            if (page === 'quests') setQuestCategoryFilter('All');
+            setActivePage(page);
+          }}
+          user={user}
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={toggleSidebarCollapse}
+          mobileOpen={mobileMenuOpen}
+          onCloseMobile={() => setMobileMenuOpen(false)}
+          onLogout={handleLogout}
+        />
 
-      {/* Main Content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {loading ? (
-          <div className="flex flex-col items-center justify-center py-28 text-cq-muted">
-            <div className="w-10 h-10 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin mb-3" />
-            <p className="text-xs font-semibold tracking-wider uppercase text-cq-muted">
-              Loading CampusQuest...
-            </p>
-          </div>
-        ) : (
-          <>
-            {activeTab === 'dashboard' && (
-              <Dashboard
-                user={user}
-                tasks={tasks}
-                onCompleteTask={handleCompleteTask}
-                onDeleteTask={handleDeleteTask}
-                onOpenCreateModal={() => setIsModalOpen(true)}
-                onClaimDailyBonus={(bonus) => handleAddXP(bonus)}
-              />
-            )}
+        <div className="flex-1 min-w-0 flex flex-col min-h-screen">
+          <TopBar
+            activePage={activePage}
+            user={user}
+            tasks={tasks}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            onOpenCreateModal={() => {
+              setEditingTask(null);
+              setIsModalOpen(true);
+            }}
+            onOpenMobileMenu={() => setMobileMenuOpen(true)}
+            onNavigate={setActivePage}
+            canGoBack={canGoBack}
+            onGoBack={goBack}
+            onLogout={handleLogout}
+            themeMode={themeMode}
+            isDark={isDark}
+            onToggleTheme={() => handleThemeChange(isDark ? 'light' : 'dark')}
+            soundOn={soundOn}
+            onToggleSound={() => setSoundOn((v) => !v)}
+            onDemoReset={handleRefreshAll}
+          />
 
-            {activeTab === 'leaderboard' && (
-              <Leaderboard
-                currentUserId={user?._id}
-                leaderboardData={leaderboardData}
-                onRefresh={isLiveApi ? loadLeaderboardFromApi : undefined}
-              />
-            )}
-          </>
-        )}
-      </main>
-
-      {/* Create Quest Modal */}
-      <CreateTaskModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        onCreateTask={handleCreateTask}
-      />
-
-      {/* Badges Cabinet Modal */}
-      <AchievementsModal
-        isOpen={isAchievementsOpen}
-        onClose={() => setIsAchievementsOpen(false)}
-        user={user}
-        tasks={tasks}
-      />
-
-      {/* Presenter Tools */}
-      <PresenterBar
-        onAddXP={handleAddXP}
-        onTriggerLevelUp={handleTriggerLevelUp}
-        onIncrementStreak={handleIncrementStreak}
-        onResetDemo={handleSeedDemo}
-        onOpenAchievements={() => setIsAchievementsOpen(true)}
-        soundOn={soundOn}
-        onToggleSound={handleToggleSound}
-      />
-
-      {/* Floating Feedback Toast Notification */}
-      {toast && (
-        <aside
-          aria-live="polite"
-          className="fixed bottom-6 right-6 z-50 animate-fadeIn pointer-events-auto"
-        >
-          <div
-            className={`flex items-center gap-3 px-4 py-3 rounded-2xl shadow-xl border backdrop-blur-md transition-all ${
-              toast.type === 'error'
-                ? 'bg-rose-50 dark:bg-rose-950/90 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200'
-                : 'bg-cq-surface/95 border-cq-border text-cq-text'
-            }`}
-          >
-            {toast.type === 'error' ? (
-              <AlertCircle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0" />
+          <main className="flex-1 px-4 sm:px-6 lg:px-8 py-5">
+            {dataLoading ? (
+              <PageSkeleton />
+            ) : dataError ? (
+              <div className="max-w-lg mx-auto cq-surface rounded-3xl p-8 text-center">
+                <AlertCircle className="w-10 h-10 text-rose-500 mx-auto mb-3" />
+                <h2 className="text-base font-extrabold text-cq-text">Unable to Load Data</h2>
+                <p className="text-xs text-cq-muted mt-1 mb-4">{dataError}</p>
+                <button
+                  type="button"
+                  onClick={loadTasksFromApi}
+                  className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold cursor-pointer"
+                >
+                  Retry
+                </button>
+              </div>
             ) : (
-              <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <div key={activePage} className="bg-cq-bg">
+                  {activePage === 'dashboard' && (
+                    <Dashboard
+                      user={user}
+                      tasks={tasks}
+                      activeBoss={activeBoss}
+                      dailyMissions={dailyMissions}
+                      onCompleteTask={handleCompleteTask}
+                      onOpenCreateModal={() => {
+                        setEditingTask(null);
+                        setIsModalOpen(true);
+                      }}
+                      onOpenCreateWithTemplate={(tpl) => {
+                        setEditingTask(tpl);
+                        setIsModalOpen(true);
+                      }}
+                      onOpenCompanionModal={() => setIsCompanionModalOpen(true)}
+                      onClaimDailyBonus={handleClaimDailyBonus}
+                      dailyBonusAvailable={dailyBonusAvailable}
+                      onNavigate={setActivePage}
+                      onNavigateWithFilter={handleNavigateWithFilter}
+                      celebratingCompanion={celebratingCompanion}
+                      companionMessage={companionMessage}
+                      isDark={isDark}
+                    />
+                  )}
+
+                  {activePage === 'quests' && (
+                    <MyQuestsPage
+                      tasks={tasks}
+                      searchQuery={searchQuery}
+                      onSearchChange={setSearchQuery}
+                      initialCategory={questCategoryFilter}
+                      initialStatus={questStatusFilter}
+                      onCompleteTask={handleCompleteTask}
+                      onReopenTask={handleReopenTask}
+                      onArchiveTask={handleArchiveTask}
+                      onRestoreTask={handleRestoreTask}
+                      onDeleteTask={handleDeleteTask}
+                      onEditTask={(task) => {
+                        setEditingTask(task);
+                        setIsModalOpen(true);
+                      }}
+                      onUpdateTask={handleUpdateTask}
+                      onRefresh={handleRefreshAll}
+                      onOpenCreateModal={() => {
+                        setEditingTask(null);
+                        setIsModalOpen(true);
+                      }}
+                    />
+                  )}
+
+                  {activePage === 'campus-map' && (
+                    <CampusMapPage
+                      user={user}
+                      tasks={tasks}
+                      onNavigate={setActivePage}
+                      onNavigateWithFilter={handleNavigateWithFilter}
+                      onOpenCreateWithCategory={(category) => {
+                        setEditingTask({ category });
+                        setIsModalOpen(true);
+                      }}
+                      onOpenAvatarModal={() => setIsAvatarModalOpen(true)}
+                      onOpenCompanionModal={() => setIsCompanionModalOpen(true)}
+                      onInteractCompanion={() =>
+                        triggerCompanionReaction('Relaxing by the Campus Garden! Ready for a calm focus session.')
+                      }
+                      reducedMotion={reducedMotion}
+                      isDark={isDark}
+                    />
+                  )}
+
+                  {activePage === 'boss-battles' && (
+                    <BossBattlesPage
+                      onCompleteQuest={handleCompleteTask}
+                      onRefreshTasks={loadTasksFromApi}
+                      onToast={showToast}
+                    />
+                  )}
+
+                  {activePage === 'skill-tree' && (
+                    <SkillTreePage onToast={showToast} />
+                  )}
+
+                  {activePage === 'challenges' && (
+                    <ChallengesPage onToast={showToast} />
+                  )}
+
+                  {activePage === 'quest-chains' && (
+                    <QuestChainsPage
+                      onCompleteQuest={handleCompleteTask}
+                      onRefreshTasks={loadTasksFromApi}
+                      onToast={showToast}
+                    />
+                  )}
+
+                  {activePage === 'roadmap' && (
+                    <ProgressionRoadmapPage />
+                  )}
+
+                  {['store', 'inventory', 'coin-history'].includes(activePage) && (
+                    <div className="max-w-7xl mx-auto mb-4 flex items-center gap-1.5 p-1 rounded-2xl cq-surface w-fit">
+                      {[
+                        { id: 'store', label: 'Campus Store' },
+                        { id: 'inventory', label: 'My Inventory' },
+                        { id: 'coin-history', label: 'Coin History' },
+                      ].map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setActivePage(tab.id)}
+                          className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                            activePage === tab.id
+                              ? 'bg-indigo-600 dark:bg-violet-600 text-white'
+                              : 'text-cq-muted hover:text-cq-text'
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {activePage === 'store' && (
+                    <CampusStorePage
+                      onNavigate={setActivePage}
+                      onToast={showToast}
+                      onPreviewAccent={setPreviewAccentTheme}
+                    />
+                  )}
+
+                  {activePage === 'inventory' && (
+                    <InventoryPage
+                      onNavigate={setActivePage}
+                      onToast={showToast}
+                    />
+                  )}
+
+                  {activePage === 'coin-history' && (
+                    <CoinHistoryPage
+                      onNavigate={setActivePage}
+                      onToast={showToast}
+                    />
+                  )}
+
+                  {String(activePage).startsWith('productivity') && (
+                    <Suspense fallback={<PageSkeleton />}>
+                      <ProductivityPage
+                        user={user}
+                        tasks={tasks}
+                        onRefresh={handleRefreshAll}
+                        initialTab={String(activePage).split(':')[1] || 'overview'}
+                      />
+                    </Suspense>
+                  )}
+
+                  {String(activePage).startsWith('analytics') && (
+                    <Suspense fallback={<PageSkeleton />}>
+                      <AnalyticsPage
+                        user={user}
+                        tasks={tasks}
+                        onRefresh={handleRefreshAll}
+                        initialTab={String(activePage).split(':')[1] || 'overview'}
+                      />
+                    </Suspense>
+                  )}
+
+                  {String(activePage).startsWith('community') && (
+                    <Suspense fallback={<PageSkeleton />}>
+                      <CommunityPage
+                        user={user}
+                        tasks={tasks}
+                        onRefresh={handleRefreshAll}
+                        initialTab={String(activePage).split(':')[1] || 'overview'}
+                      />
+                    </Suspense>
+                  )}
+
+                  {activePage === 'coursework' && (
+                    <Suspense fallback={<PageSkeleton />}>
+                      <StudentAssignments onRefresh={handleRefreshAll} />
+                    </Suspense>
+                  )}
+
+                  {String(activePage).startsWith('faculty') &&
+                    (user?.role === 'FACULTY' || user?.role === 'ADMIN') && (
+                      <Suspense fallback={<PageSkeleton />}>
+                        <FacultyDashboard
+                          key={activePage}
+                          user={user}
+                          initialTab={String(activePage).split(':')[1] || 'overview'}
+                        />
+                      </Suspense>
+                    )}
+
+                  {String(activePage).startsWith('admin') && user?.role === 'ADMIN' && (
+                    <Suspense fallback={<PageSkeleton />}>
+                      <AdminDashboard
+                        key={activePage}
+                        user={user}
+                        initialTab={String(activePage).split(':')[1] || 'overview'}
+                      />
+                    </Suspense>
+                  )}
+
+                  {activePage === 'achievements' && (
+                    <AchievementsGallery user={user} tasks={tasks} />
+                  )}
+
+                  {activePage === 'leaderboard' && (
+                    <Leaderboard
+                      currentUserId={user._id}
+                      leaderboardData={leaderboardData}
+                      onRefresh={loadLeaderboardFromApi}
+                    />
+                  )}
+
+                  {activePage === 'profile' && (
+                    <ProfilePage
+                      tasks={tasks}
+                      onSaved={(msg) => showToast(msg, 'success')}
+                      onOpenAvatarModal={() => setIsAvatarModalOpen(true)}
+                      onOpenCompanionModal={() => setIsCompanionModalOpen(true)}
+                    />
+                  )}
+
+                  {activePage === 'settings' && (
+                    <SettingsPage
+                      themeMode={themeMode}
+                      onChangeThemeMode={handleThemeChange}
+                      soundOn={soundOn}
+                      onToggleSound={() => setSoundOn((v) => !v)}
+                      reducedMotion={reducedMotion}
+                      onToggleReducedMotion={() => setReducedMotion((v) => !v)}
+                      onLogout={handleLogout}
+                    />
+                  )}
+              </div>
             )}
-            <span className="text-xs font-bold tracking-tight">{toast.message}</span>
-            <button
-              type="button"
-              onClick={() => setToast(null)}
-              className="text-cq-muted hover:text-cq-text p-1 rounded-lg hover:bg-cq-hover transition cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </aside>
-      )}
-
-      {/* Level-Up Celebration Modal */}
-      {levelUpModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md animate-fadeIn">
-          <div className="relative w-full max-w-md bg-cq-surface border border-cq-border text-cq-text rounded-3xl p-8 text-center shadow-2xl animate-level-up">
-            <button
-              onClick={() => setLevelUpModal(null)}
-              className="absolute top-4 right-4 text-cq-muted hover:text-cq-text p-1.5 rounded-xl hover:bg-cq-hover transition cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            {/* Glowing Trophy Badge */}
-            <div className="w-22 h-22 mx-auto rounded-3xl bg-gradient-to-tr from-amber-400 via-yellow-200 to-amber-100 dark:from-amber-600 dark:via-amber-500 dark:to-yellow-400 border-2 border-amber-300 dark:border-amber-500 p-1 shadow-lg shadow-amber-200/50 dark:shadow-amber-500/20 mb-4 flex items-center justify-center text-amber-700 dark:text-slate-950 animate-bounce">
-              <Trophy className="w-12 h-12 text-amber-600 dark:text-slate-950" />
-            </div>
-
-            <div className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-cq-accentSoft text-cq-accentText border border-cq-border text-xs font-bold uppercase tracking-wider mb-2">
-              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-              <span>Rank Advancement</span>
-            </div>
-
-            <h3 className="text-3xl font-extrabold text-cq-text tracking-tight">
-              LEVEL UP!
-            </h3>
-
-            <p className="text-sm text-cq-muted mt-1">
-              Outstanding dedication! You have advanced to{' '}
-              <span className="text-indigo-600 dark:text-indigo-400 font-bold font-mono">
-                Level {levelUpModal.newLevel}
-              </span>
-              !
-            </p>
-
-            <div className="my-6 py-3.5 px-4 rounded-2xl bg-cq-secondary border border-cq-border flex items-center justify-around font-mono text-sm">
-              <div>
-                <span className="text-[10px] text-cq-muted block uppercase tracking-wider font-sans font-semibold">
-                  XP Rewarded
-                </span>
-                <span className="text-emerald-600 dark:text-emerald-400 font-bold text-base">
-                  +{levelUpModal.xpGained} XP
-                </span>
-              </div>
-              <div className="w-[1px] h-8 bg-cq-border" />
-              <div>
-                <span className="text-[10px] text-cq-muted block uppercase tracking-wider font-sans font-semibold">
-                  New Rank
-                </span>
-                <span className="text-indigo-600 dark:text-indigo-400 font-bold text-base">
-                  Level {levelUpModal.newLevel}
-                </span>
-              </div>
-            </div>
-
-            <button
-              onClick={() => setLevelUpModal(null)}
-              className="interactive-btn w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs uppercase tracking-wider transition shadow-sm hover:shadow cursor-pointer"
-            >
-              Continue Campus Quest
-            </button>
-          </div>
+          </main>
         </div>
-      )}
 
-      {/* Footer */}
-      <footer className="border-t border-cq-border py-6 text-center text-xs text-cq-muted flex items-center justify-center gap-1.5 transition-colors">
-        <Shield className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-        <span>CampusQuest &copy; {new Date().getFullYear()} &mdash; Gamified Student Productivity & Task Portal</span>
-      </footer>
-    </div>
+        <CreateTaskModal
+          isOpen={isModalOpen}
+          editingTask={editingTask}
+          onClose={() => {
+            setIsModalOpen(false);
+            setEditingTask(null);
+          }}
+          onCreateTask={handleCreateTask}
+          onUpdateTask={handleUpdateTask}
+        />
+
+        <CompanionModal
+          isOpen={isCompanionModalOpen}
+          onClose={() => setIsCompanionModalOpen(false)}
+          onSaved={(msg) => showToast(msg, 'success')}
+        />
+
+        <AvatarCustomizerModal
+          isOpen={isAvatarModalOpen}
+          onClose={() => setIsAvatarModalOpen(false)}
+          onSaved={(msg) => showToast(msg, 'success')}
+        />
+
+        {toast && (
+          <aside aria-live="polite" className="fixed bottom-5 right-5 z-50">
+            <div
+              className={`flex items-center gap-3 px-4 py-3 rounded-2xl shadow-xl border backdrop-blur-md ${
+                toast.type === 'error'
+                  ? 'bg-rose-50 dark:bg-rose-950/90 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200'
+                  : 'bg-cq-surface/95 border-cq-border text-cq-text'
+              }`}
+            >
+              {toast.type === 'error' ? (
+                <AlertCircle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0" />
+              ) : (
+                <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              )}
+              <span className="text-xs font-bold">{toast.message}</span>
+              <button
+                type="button"
+                onClick={() => setToast(null)}
+                className="text-cq-muted hover:text-cq-text p-1 rounded-lg cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </aside>
+        )}
+
+        {levelUpModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              className="relative w-full max-w-md bg-cq-surface border border-cq-border text-cq-text rounded-3xl p-8 text-center shadow-2xl"
+            >
+              <button
+                type="button"
+                onClick={() => setLevelUpModal(null)}
+                className="absolute top-4 right-4 text-cq-muted hover:text-cq-text p-1.5 rounded-xl cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+
+              <div className="w-20 h-20 mx-auto rounded-3xl bg-amber-100 dark:bg-amber-950/70 border-2 border-amber-300 dark:border-amber-600 flex items-center justify-center mb-4">
+                <Trophy className="w-10 h-10 text-amber-600 dark:text-amber-400" />
+              </div>
+
+              <div className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-cq-accentSoft text-cq-accentText text-xs font-bold uppercase tracking-wider mb-2">
+                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                <span>Rank Advancement</span>
+              </div>
+
+              <h3 className="text-2xl font-extrabold text-cq-text">LEVEL UP!</h3>
+              <p className="text-sm text-cq-muted mt-1">
+                You reached <strong className="text-indigo-600 dark:text-violet-400">Level {levelUpModal.newLevel}</strong>!
+              </p>
+
+              <div className="my-5 py-3 px-4 rounded-2xl bg-cq-secondary border border-cq-border flex items-center justify-around font-mono text-sm">
+                <div>
+                  <span className="text-[10px] text-cq-muted block uppercase">XP Earned</span>
+                  <span className="text-emerald-600 dark:text-emerald-400 font-bold">+{levelUpModal.xpGained} XP</span>
+                </div>
+                <div className="w-[1px] h-8 bg-cq-border" />
+                <div>
+                  <span className="text-[10px] text-cq-muted block uppercase">New Rank</span>
+                  <span className="text-indigo-600 dark:text-violet-400 font-bold">Level {levelUpModal.newLevel}</span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setLevelUpModal(null)}
+                className="interactive-btn w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-violet-600 text-white font-bold text-xs uppercase tracking-wider cursor-pointer"
+              >
+                Continue Adventure
+              </button>
+            </motion.div>
+          </div>
+        )}
+      </div>
+    </MotionConfig>
   );
 }
